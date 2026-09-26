@@ -94,12 +94,17 @@ internal class MediaFileOperations(
 
     /**
      * 선택한 미디어 파일들을 대상 디렉토리로 이동합니다.
+     * [control]이 취소되면 다음 파일을 시작하기 전에 멈춘다. 시작하지 않은 항목은 결과에 들어가지 않는다.
      */
-    suspend fun moveMediaItems(items: List<MediaItem>, targetDir: File): BatchOperationResult<MediaItem> = withContext(Dispatchers.IO) {
+    suspend fun moveMediaItems(
+        items: List<MediaItem>,
+        targetDir: File,
+        control: OperationControl? = null
+    ): BatchOperationResult<MediaItem> = withContext(Dispatchers.IO) {
         if (!targetDir.exists()) targetDir.mkdirs()
         val results = mutableListOf<MoveResult>()
 
-        for (item in items) {
+        for (item in items.cancellable(control)) {
             val srcFile = repo.resolveSourceFile(item)
             if (srcFile == null || !srcFile.exists()) {
                 results.add(MoveResult(item, ItemOpStatus.FAILED_SOURCE_NOT_FOUND, errorMessage = "Source file does not exist"))
@@ -133,80 +138,126 @@ internal class MediaFileOperations(
                 continue
             }
 
-            val oldUrisToDelete = mutableSetOf<Uri>()
-            val outcome = safeTransferFile(
-                openSource = { srcFile.inputStream() },
-                destination = destFile,
-                expectedLength = { srcFile.length() },
-                verifyContent = true,
-                resolveFinalDestination = { tentative ->
-                    var d = tentative
-                    while (d.exists()) d = nextCandidate()
-                    d
-                },
-                register = { dest -> mediaStore.scanFileAwait(dest.absolutePath) },
-                deleteSource = { newUri ->
-                    if (item.uri.scheme == "content" && item.uri != newUri) {
-                        oldUrisToDelete.add(item.uri)
-                    }
-                    val queriedOldUri = mediaStore.queryMediaStoreUriForPath(srcFile.absolutePath)
-                    if (queriedOldUri != null && queriedOldUri != newUri) {
-                        oldUrisToDelete.add(queriedOldUri)
-                    }
-
-                    srcFile.setWritable(true)
-                    var sourceDeleted = repo.fileDeleteOverride?.invoke(srcFile) ?: srcFile.delete()
-                    if (!sourceDeleted && oldUrisToDelete.isNotEmpty()) {
-                        for (oldUri in oldUrisToDelete) {
-                            try {
-                                if (appContext.contentResolver.delete(oldUri, null, null) > 0) {
-                                    sourceDeleted = !srcFile.exists()
-                                    if (sourceDeleted) break
-                                }
-                            } catch (_: Exception) {}
-                        }
-                    }
-                    sourceDeleted
-                }
-            )
-
-            val result = when (outcome) {
-                is SafeTransferOutcome.WriteFailed ->
-                    MoveResult(item, ItemOpStatus.FAILED_TARGET_WRITE, errorMessage = outcome.message)
-                SafeTransferOutcome.VerificationFailed ->
-                    MoveResult(item, ItemOpStatus.FAILED_VERIFICATION, errorMessage = "Byte count or SHA-256 mismatch")
-                SafeTransferOutcome.RenameFailed ->
-                    MoveResult(item, ItemOpStatus.FAILED_TARGET_WRITE, errorMessage = "Failed to rename partial file to destination")
-                is SafeTransferOutcome.RegistrationFailed -> {
-                    repo.addPendingScanPath(outcome.destination.absolutePath)
-                    MoveResult(item, ItemOpStatus.FAILED_MEDIASTORE_REGISTRATION, targetPath = outcome.destination.absolutePath, errorMessage = "MediaStore scan timed out or failed; queued for retry")
-                }
-                is SafeTransferOutcome.SourceNotDeleted ->
-                    MoveResult(item, ItemOpStatus.COPIED_BUT_SOURCE_NOT_DELETED, targetPath = outcome.destination.absolutePath, errorMessage = "Target registered but source file could not be deleted")
-                is SafeTransferOutcome.Success -> {
-                    for (oldUri in oldUrisToDelete) {
-                        try {
-                            appContext.contentResolver.delete(oldUri, null, null)
-                        } catch (_: Exception) {}
-                    }
-                    mediaStore.deleteOldMediaStoreRecords(srcFile.absolutePath, excludeUri = outcome.uri)
-                    MoveResult(item, ItemOpStatus.SUCCESS, targetPath = outcome.destination.absolutePath)
-                }
-            }
-            results.add(result)
+            results.add(moveSingleFile(item, srcFile, destFile) { nextCandidate() })
         }
 
         BatchOperationResult(results)
     }
 
     /**
-     * 선택한 미디어 파일들을 대상 디렉토리로 복사합니다.
+     * 되돌리기: 이동했던 파일을 기록된 원래 경로(원래 파일명)로 되돌린다.
+     * 호출 전에 [planMoveBack]으로 자리가 빈 항목만 걸러 둔다. 그 사이 자리가 차면 `_1` 접미사로 비켜 간다(덮어쓰지 않음).
+     * 결과 항목의 fullPath는 이동 전 위치(=현재 경로), targetPath는 되돌린 경로라서 즐겨찾기 경로 갱신에 그대로 쓸 수 있다.
      */
-    suspend fun copyMediaItems(items: List<MediaItem>, targetDir: File): BatchOperationResult<MediaItem> = withContext(Dispatchers.IO) {
+    suspend fun moveFilesBack(entries: List<MovedFile>, control: OperationControl? = null): BatchOperationResult<MediaItem> = withContext(Dispatchers.IO) {
+        val results = mutableListOf<MoveResult>()
+        for (entry in entries.cancellable(control)) {
+            val srcFile = File(entry.currentPath)
+            val item = entry.item.copy(fullPath = srcFile.absolutePath)
+            val original = File(entry.originalPath)
+            val parent = original.parentFile
+            if (!srcFile.exists() || parent == null) {
+                results.add(MoveResult(item, ItemOpStatus.FAILED_SOURCE_NOT_FOUND, errorMessage = "Moved file no longer exists"))
+                continue
+            }
+            if (!parent.exists()) parent.mkdirs()
+            val nameWithoutExt = original.nameWithoutExtension
+            val ext = original.extension
+            var counter = 1
+            fun nextCandidate(): File {
+                val newName = if (ext.isNotEmpty()) "${nameWithoutExt}_$counter.$ext" else "${nameWithoutExt}_$counter"
+                counter++
+                return File(parent, newName)
+            }
+            var destFile = original
+            while (destFile.exists()) destFile = nextCandidate()
+            results.add(moveSingleFile(item, srcFile, destFile) { nextCandidate() })
+        }
+        BatchOperationResult(results)
+    }
+
+    /** 파일 1건을 [destFile]로 안전 이동(복사→검증→등록→원본 삭제)하고 결과를 돌려준다. */
+    private suspend fun moveSingleFile(
+        item: MediaItem,
+        srcFile: File,
+        destFile: File,
+        nextCandidate: () -> File
+    ): MoveResult {
+        val oldUrisToDelete = mutableSetOf<Uri>()
+        val outcome = safeTransferFile(
+            openSource = { srcFile.inputStream() },
+            destination = destFile,
+            expectedLength = { srcFile.length() },
+            verifyContent = true,
+            resolveFinalDestination = { tentative ->
+                var d = tentative
+                while (d.exists()) d = nextCandidate()
+                d
+            },
+            register = { dest -> mediaStore.scanFileAwait(dest.absolutePath) },
+            deleteSource = { newUri ->
+                if (item.uri.scheme == "content" && item.uri != newUri) {
+                    oldUrisToDelete.add(item.uri)
+                }
+                val queriedOldUri = mediaStore.queryMediaStoreUriForPath(srcFile.absolutePath)
+                if (queriedOldUri != null && queriedOldUri != newUri) {
+                    oldUrisToDelete.add(queriedOldUri)
+                }
+
+                srcFile.setWritable(true)
+                var sourceDeleted = repo.fileDeleteOverride?.invoke(srcFile) ?: srcFile.delete()
+                if (!sourceDeleted && oldUrisToDelete.isNotEmpty()) {
+                    for (oldUri in oldUrisToDelete) {
+                        try {
+                            if (appContext.contentResolver.delete(oldUri, null, null) > 0) {
+                                sourceDeleted = !srcFile.exists()
+                                if (sourceDeleted) break
+                            }
+                        } catch (_: Exception) {}
+                    }
+                }
+                sourceDeleted
+            }
+        )
+
+        return when (outcome) {
+            is SafeTransferOutcome.WriteFailed ->
+                MoveResult(item, ItemOpStatus.FAILED_TARGET_WRITE, errorMessage = outcome.message)
+            SafeTransferOutcome.VerificationFailed ->
+                MoveResult(item, ItemOpStatus.FAILED_VERIFICATION, errorMessage = "Byte count or SHA-256 mismatch")
+            SafeTransferOutcome.RenameFailed ->
+                MoveResult(item, ItemOpStatus.FAILED_TARGET_WRITE, errorMessage = "Failed to rename partial file to destination")
+            is SafeTransferOutcome.RegistrationFailed -> {
+                repo.addPendingScanPath(outcome.destination.absolutePath)
+                MoveResult(item, ItemOpStatus.FAILED_MEDIASTORE_REGISTRATION, targetPath = outcome.destination.absolutePath, errorMessage = "MediaStore scan timed out or failed; queued for retry")
+            }
+            is SafeTransferOutcome.SourceNotDeleted ->
+                MoveResult(item, ItemOpStatus.COPIED_BUT_SOURCE_NOT_DELETED, targetPath = outcome.destination.absolutePath, errorMessage = "Target registered but source file could not be deleted")
+            is SafeTransferOutcome.Success -> {
+                for (oldUri in oldUrisToDelete) {
+                    try {
+                        appContext.contentResolver.delete(oldUri, null, null)
+                    } catch (_: Exception) {}
+                }
+                mediaStore.deleteOldMediaStoreRecords(srcFile.absolutePath, excludeUri = outcome.uri)
+                MoveResult(item, ItemOpStatus.SUCCESS, targetPath = outcome.destination.absolutePath)
+            }
+        }
+    }
+
+    /**
+     * 선택한 미디어 파일들을 대상 디렉토리로 복사합니다.
+     * [control]이 취소되면 다음 파일을 시작하기 전에 멈춘다.
+     */
+    suspend fun copyMediaItems(
+        items: List<MediaItem>,
+        targetDir: File,
+        control: OperationControl? = null
+    ): BatchOperationResult<MediaItem> = withContext(Dispatchers.IO) {
         if (!targetDir.exists()) targetDir.mkdirs()
         val results = mutableListOf<CopyResult>()
 
-        for (item in items) {
+        for (item in items.cancellable(control)) {
             val srcFile = repo.resolveSourceFile(item)
             val inputStream = when {
                 srcFile != null && srcFile.exists() -> try { srcFile.inputStream() } catch (_: Exception) { null }
@@ -271,6 +322,53 @@ internal class MediaFileOperations(
         BatchOperationResult(results)
     }
 
+    /**
+     * 되돌리기: 복사로 만든 파일([paths], 복사 결과의 targetPath)만 지우고 그 MediaStore 행을 정리한다.
+     * @return 실제로 지운 수 (이미 없는 파일은 세지 않는다)
+     */
+    suspend fun deleteCreatedCopies(paths: List<String>, control: OperationControl? = null): Int = withContext(Dispatchers.IO) {
+        var deleted = 0
+        for (path in paths.cancellable(control)) {
+            if (deleteCreatedFile(File(path))) deleted++
+        }
+        deleted
+    }
+
+    /**
+     * 되돌리기: 폴더 복사로 만든 파일만 지운 뒤 복사본 폴더 안의 빈 폴더를 정리한다.
+     * 복사 뒤 사용자가 넣은 파일이 있으면 그 폴더는 남는다.
+     * @return 복사본 폴더가 완전히 사라진 수
+     */
+    suspend fun deleteCopiedFolders(copies: List<CopiedFolder>, control: OperationControl? = null): Int = withContext(Dispatchers.IO) {
+        var removed = 0
+        for (copy in copies) {
+            if (control?.isCancelled == true) break
+            for (path in copy.createdFiles.cancellable(control)) {
+                deleteCreatedFile(File(path))
+            }
+            val dest = File(copy.destPath)
+            removeEmptyDirsBottomUp(dest)
+            if (!dest.exists()) removed++
+        }
+        removed
+    }
+
+    private fun deleteCreatedFile(file: File): Boolean {
+        val path = file.absolutePath
+        if (!file.exists()) {
+            mediaStore.deleteOldMediaStoreRecords(path)
+            repo.removePendingScanPath(path)
+            return false
+        }
+        file.setWritable(true)
+        val deleted = (repo.fileDeleteOverride?.invoke(file) ?: file.delete()) || !file.exists()
+        if (deleted) {
+            mediaStore.deleteOldMediaStoreRecords(path)
+            repo.removePendingScanPath(path)
+        }
+        return deleted
+    }
+
     // =============================================================================================
     // 폴더 이동 / 복사 / 이름 변경
     // =============================================================================================
@@ -281,21 +379,27 @@ internal class MediaFileOperations(
             .map { file -> FileSnapshot(file.toRelativeString(srcDir), file, file.length()) }
             .toList()
 
-    private enum class TreeCopyStatus { OK, COPY_FAILED, VERIFICATION_FAILED }
+    private enum class TreeCopyStatus { OK, COPY_FAILED, VERIFICATION_FAILED, CANCELLED }
 
     /**
      * 스냅샷의 파일을 [destDir] 아래로 한 개씩 [safeTransferFile]로 복사(크기 검증)한 뒤 전체 스냅샷을 다시 검증한다.
      * 실패하면 [destDir]를 통째로 지워 롤백한다. 원본은 건드리지 않는다.
+     * [control]이 취소되면 다음 파일 전에 멈추고 역시 롤백한다(폴더는 통째로 옮기거나 안 옮기거나 — 반쪽 폴더를 남기지 않음).
      * MediaStore 등록과 원본 삭제는 폴더 단위로 한 번에 해야 하므로(일괄 스캔 → 전부 등록됐을 때만 원본 삭제) 호출부가 맡는다.
      */
     private suspend fun copyTreeVerified(
         snapshots: List<FileSnapshot>,
         destDir: File,
-        createdFiles: MutableList<File>
+        createdFiles: MutableList<File>,
+        control: OperationControl? = null
     ): TreeCopyStatus {
         if (!destDir.exists()) destDir.mkdirs()
 
         for (snap in snapshots) {
+            if (control?.isCancelled == true) {
+                destDir.deleteRecursively()
+                return TreeCopyStatus.CANCELLED
+            }
             val targetFile = File(destDir, snap.relativePath)
             targetFile.parentFile?.let { if (!it.exists()) it.mkdirs() }
 
@@ -310,6 +414,7 @@ internal class MediaFileOperations(
                 return TreeCopyStatus.COPY_FAILED
             }
             createdFiles.add(targetFile)
+            control?.advance()
         }
 
         val verificationPassed = snapshots.all { snap ->
@@ -351,12 +456,19 @@ internal class MediaFileOperations(
 
     /**
      * 선택한 폴더들을 대상 디렉토리로 이동합니다.
+     * [control]: 폴더 사이, 그리고 복사 폴백 중 파일 사이에서 취소를 확인한다. 복사 도중 취소된 폴더는 롤백되어
+     * 원본 그대로 남고 결과에 들어가지 않는다(시작하지 않은 폴더와 같음).
      */
-    suspend fun moveFolders(folderPaths: List<String>, targetDir: File): BatchOperationResult<String> = withContext(Dispatchers.IO) {
+    suspend fun moveFolders(
+        folderPaths: List<String>,
+        targetDir: File,
+        control: OperationControl? = null
+    ): BatchOperationResult<String> = withContext(Dispatchers.IO) {
         if (!targetDir.exists()) targetDir.mkdirs()
         val results = mutableListOf<ItemOperationResult<String>>()
 
         for (path in folderPaths) {
+            if (control?.isCancelled == true) break
             val srcDir = File(path)
             if (!srcDir.exists() || !srcDir.isDirectory) {
                 results.add(ItemOperationResult(path, ItemOpStatus.FAILED_SOURCE_NOT_FOUND, errorMessage = "Source folder does not exist or is not a directory"))
@@ -384,63 +496,102 @@ internal class MediaFileOperations(
                 continue
             }
 
-            val snapshots = snapshotFiles(srcDir)
-            val movedByRename = renameDirectory(srcDir, destDir)
-            val createdFiles = mutableListOf<File>()
-
-            if (movedByRename) {
-                destDir.walkTopDown().filter { it.isFile }.forEach { createdFiles.add(it) }
-            } else {
-                val copyStatus = copyTreeVerified(snapshots, destDir, createdFiles)
-                if (copyStatus == TreeCopyStatus.COPY_FAILED) {
-                    results.add(ItemOperationResult(path, ItemOpStatus.FAILED_TARGET_WRITE, errorMessage = "Failed to copy all files during folder move"))
-                    continue
-                }
-                if (copyStatus == TreeCopyStatus.VERIFICATION_FAILED) {
-                    results.add(ItemOperationResult(path, ItemOpStatus.FAILED_VERIFICATION, errorMessage = "Snapshot verification failed after copying folder"))
-                    continue
-                }
-            }
-
-            val scanResults = mediaStore.scanFilesAwait(createdFiles.map { it.absolutePath })
-
-            if (!movedByRename) {
-                if (!allMediaRegistered(createdFiles, scanResults)) {
-                    // MediaStore 등록 실패 시 원본을 절대 삭제하지 않고 산출물 롤백
-                    destDir.deleteRecursively()
-                    results.add(ItemOperationResult(path, ItemOpStatus.FAILED_MEDIASTORE_REGISTRATION, errorMessage = "새 파일 MediaStore 등록에 실패하여 원본을 안전하게 보존하고 롤백했습니다."))
-                    continue
-                }
-
-                // 100% 등록 확인 후에만 구 레코드 정리 및 원본 삭제
-                for (snap in snapshots) {
-                    mediaStore.deleteOldMediaStoreRecords(snap.sourceFile.absolutePath)
-                }
-                val srcDeleted = srcDir.deleteRecursively()
-                if (!srcDeleted && srcDir.exists()) {
-                    results.add(ItemOperationResult(path, ItemOpStatus.COPIED_BUT_SOURCE_NOT_DELETED, targetPath = destDir.absolutePath, errorMessage = "Folder copied and registered, but source folder could not be completely deleted"))
-                    continue
-                }
-            } else {
-                settleRenamedTree(snapshots, destDir, scanResults)
-            }
-
-            results.add(ItemOperationResult(path, ItemOpStatus.SUCCESS, targetPath = destDir.absolutePath))
+            moveOneFolder(path, srcDir, destDir, control)?.let { results.add(it) }
         }
 
         BatchOperationResult(results)
     }
 
     /**
-     * 선택한 폴더들을 대상 디렉토리로 복사합니다.
-     * (원본을 지우지 않는 단순 재귀 복사라 [safeTransferFile]을 쓰지 않는다)
+     * 되돌리기: 이동했던 폴더를 기록된 원래 경로(원래 이름)로 되돌린다. 원래 자리가 차 있으면 건너뛴다(덮어쓰지 않음).
+     * 결과 항목(item)은 되돌리기 전 경로, targetPath는 되돌린 경로.
      */
-    suspend fun copyFolders(folderPaths: List<String>, targetDir: File): Int = withContext(Dispatchers.IO) {
+    suspend fun moveFoldersBack(entries: List<MovedFolder>, control: OperationControl? = null): BatchOperationResult<String> = withContext(Dispatchers.IO) {
+        val results = mutableListOf<ItemOperationResult<String>>()
+        for (entry in entries) {
+            if (control?.isCancelled == true) break
+            val srcDir = File(entry.currentPath)
+            val destDir = File(entry.originalPath)
+            if (!srcDir.isDirectory) {
+                results.add(ItemOperationResult(entry.currentPath, ItemOpStatus.FAILED_SOURCE_NOT_FOUND, errorMessage = "Moved folder no longer exists"))
+                continue
+            }
+            if (destDir.exists()) {
+                results.add(ItemOperationResult(entry.currentPath, ItemOpStatus.SKIPPED_SAME_LOCATION, errorMessage = "Original location is occupied"))
+                continue
+            }
+            destDir.parentFile?.let { if (!it.exists()) it.mkdirs() }
+            moveOneFolder(entry.currentPath, srcDir, destDir, control)?.let { results.add(it) }
+        }
+        BatchOperationResult(results)
+    }
+
+    /** 폴더 1개를 [destDir](존재하지 않는 경로)로 옮긴다. 복사 폴백 중 취소되면 롤백 후 null. */
+    private suspend fun moveOneFolder(
+        path: String,
+        srcDir: File,
+        destDir: File,
+        control: OperationControl?
+    ): ItemOperationResult<String>? {
+        val snapshots = snapshotFiles(srcDir)
+        val movedByRename = renameDirectory(srcDir, destDir)
+        val createdFiles = mutableListOf<File>()
+
+        if (movedByRename) {
+            destDir.walkTopDown().filter { it.isFile }.forEach { createdFiles.add(it) }
+            control?.advance(snapshots.size)
+        } else {
+            val copyStatus = copyTreeVerified(snapshots, destDir, createdFiles, control)
+            if (copyStatus == TreeCopyStatus.CANCELLED) return null
+            if (copyStatus == TreeCopyStatus.COPY_FAILED) {
+                return ItemOperationResult(path, ItemOpStatus.FAILED_TARGET_WRITE, errorMessage = "Failed to copy all files during folder move")
+            }
+            if (copyStatus == TreeCopyStatus.VERIFICATION_FAILED) {
+                return ItemOperationResult(path, ItemOpStatus.FAILED_VERIFICATION, errorMessage = "Snapshot verification failed after copying folder")
+            }
+        }
+
+        val scanResults = mediaStore.scanFilesAwait(createdFiles.map { it.absolutePath })
+
+        if (!movedByRename) {
+            if (!allMediaRegistered(createdFiles, scanResults)) {
+                // MediaStore 등록 실패 시 원본을 절대 삭제하지 않고 산출물 롤백
+                destDir.deleteRecursively()
+                return ItemOperationResult(path, ItemOpStatus.FAILED_MEDIASTORE_REGISTRATION, errorMessage = "새 파일 MediaStore 등록에 실패하여 원본을 안전하게 보존하고 롤백했습니다.")
+            }
+
+            // 100% 등록 확인 후에만 구 레코드 정리 및 원본 삭제
+            for (snap in snapshots) {
+                mediaStore.deleteOldMediaStoreRecords(snap.sourceFile.absolutePath)
+            }
+            val srcDeleted = srcDir.deleteRecursively()
+            if (!srcDeleted && srcDir.exists()) {
+                return ItemOperationResult(path, ItemOpStatus.COPIED_BUT_SOURCE_NOT_DELETED, targetPath = destDir.absolutePath, errorMessage = "Folder copied and registered, but source folder could not be completely deleted")
+            }
+        } else {
+            settleRenamedTree(snapshots, destDir, scanResults)
+        }
+
+        return ItemOperationResult(path, ItemOpStatus.SUCCESS, targetPath = destDir.absolutePath)
+    }
+
+    /**
+     * 선택한 폴더들을 대상 디렉토리로 복사합니다.
+     * 파일을 한 개씩 임시 파일로 복사한다(원본을 지우지 않으므로 등록·검증 단계는 없음).
+     * 복사 중 실패하거나 [control]이 취소되면 그 폴더의 복사본을 지운다(새로 만든 고유 이름 폴더라 전부 이 작업의 산출물).
+     */
+    suspend fun copyFolders(
+        folderPaths: List<String>,
+        targetDir: File,
+        control: OperationControl? = null
+    ): FolderCopyResult = withContext(Dispatchers.IO) {
         if (!targetDir.exists()) targetDir.mkdirs()
         var successCount = 0
+        val copies = mutableListOf<CopiedFolder>()
         val pathsToScan = mutableListOf<String>()
 
         for (path in folderPaths) {
+            if (control?.isCancelled == true) break
             val srcDir = File(path)
             if (!srcDir.exists() || !srcDir.isDirectory) continue
             if (targetDir.absolutePath == srcDir.absolutePath || targetDir.absolutePath.startsWith(srcDir.absolutePath + File.separator)) {
@@ -456,33 +607,58 @@ internal class MediaFileOperations(
                 }
             }
 
-            val copied = try {
-                srcDir.copyRecursively(destDir, overwrite = true)
-                true
-            } catch (e: Exception) {
-                e.printStackTrace()
-                false
-            }
-
-            if (copied) {
-                successCount++
-                destDir.walkTopDown().forEach { file ->
-                    pathsToScan.add(file.absolutePath)
-                }
+            val created = copyTreePlain(srcDir, destDir, control) ?: continue
+            successCount++
+            copies.add(CopiedFolder(srcDir.absolutePath, destDir.absolutePath, created))
+            destDir.walkTopDown().forEach { file ->
+                pathsToScan.add(file.absolutePath)
             }
         }
 
         if (pathsToScan.isNotEmpty()) {
             mediaStore.scanFilesAwait(pathsToScan)
         }
-        successCount
+        FolderCopyResult(successCount, copies)
+    }
+
+    /** [srcDir]를 [destDir]로 재귀 복사(빈 폴더 포함). 성공하면 만든 파일 경로 목록, 실패·취소면 롤백 후 null. */
+    private suspend fun copyTreePlain(srcDir: File, destDir: File, control: OperationControl?): List<String>? {
+        val created = mutableListOf<String>()
+        try {
+            for (src in srcDir.walkTopDown()) {
+                val dest = File(destDir, src.toRelativeString(srcDir))
+                if (src.isDirectory) {
+                    if (!dest.exists() && !dest.mkdirs()) throw java.io.IOException("mkdirs failed: $dest")
+                    continue
+                }
+                if (control?.isCancelled == true) {
+                    destDir.deleteRecursively()
+                    return null
+                }
+                dest.parentFile?.let { if (!it.exists()) it.mkdirs() }
+                val outcome = safeTransferFile(
+                    openSource = { src.inputStream() },
+                    destination = dest,
+                    expectedLength = { src.length() },
+                    verifyContent = false
+                )
+                if (outcome !is SafeTransferOutcome.Success) throw java.io.IOException("copy failed: $src")
+                created.add(outcome.destination.absolutePath)
+                control?.advance()
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            destDir.deleteRecursively()
+            return null
+        }
+        return created
     }
 
     /**
      * 폴더의 이름을 변경합니다.
      * 파일시스템 이름 변경 -> MediaStore 구 경로 삭제 -> 새 경로 인덱싱 -> 커버 및 숨김 설정 마이그레이션
      */
-    suspend fun renameFolder(folderPath: String, newName: String): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun renameFolder(folderPath: String, newName: String, control: OperationControl? = null): Result<String> = withContext(Dispatchers.IO) {
         val trimmedNewName = newName.trim()
         if (trimmedNewName.isEmpty()) {
             return@withContext Result.failure(IllegalArgumentException(appContext.getString(R.string.core_rename_error_empty)))
@@ -514,10 +690,15 @@ internal class MediaFileOperations(
 
         if (renamed) {
             destDir.walkTopDown().filter { it.isFile }.forEach { createdFiles.add(it) }
+            control?.advance(snapshots.size)
             val scanResults = mediaStore.scanFilesAwait(createdFiles.map { it.absolutePath })
             settleRenamedTree(snapshots, destDir, scanResults)
         } else {
-            val copyStatus = copyTreeVerified(snapshots, destDir, createdFiles)
+            val copyStatus = copyTreeVerified(snapshots, destDir, createdFiles, control)
+            if (copyStatus == TreeCopyStatus.CANCELLED) {
+                // 복사본은 롤백됐고 원본 폴더는 그대로
+                return@withContext Result.failure(OperationCancelledException(appContext.getString(R.string.core_op_cancelled)))
+            }
             if (copyStatus == TreeCopyStatus.COPY_FAILED) {
                 return@withContext Result.failure(IllegalStateException(appContext.getString(R.string.core_rename_error_copy_failed)))
             }

@@ -921,27 +921,50 @@ class MediaRepository(context: Context) {
 
     /**
      * 선택한 미디어 파일들을 대상 디렉토리로 이동합니다.
+     * [control]: 진행 보고 + 협조적 취소(다음 파일 시작 전에 멈춤).
      */
-    suspend fun moveMediaItems(items: List<MediaItem>, targetDir: File): BatchOperationResult<MediaItem> =
-        fileOps.moveMediaItems(items, targetDir)
+    suspend fun moveMediaItems(items: List<MediaItem>, targetDir: File, control: OperationControl? = null): BatchOperationResult<MediaItem> =
+        fileOps.moveMediaItems(items, targetDir, control)
 
     /**
      * 선택한 미디어 파일들을 대상 디렉토리로 복사합니다.
      */
-    suspend fun copyMediaItems(items: List<MediaItem>, targetDir: File): BatchOperationResult<MediaItem> =
-        fileOps.copyMediaItems(items, targetDir)
+    suspend fun copyMediaItems(items: List<MediaItem>, targetDir: File, control: OperationControl? = null): BatchOperationResult<MediaItem> =
+        fileOps.copyMediaItems(items, targetDir, control)
 
     /**
      * 선택한 폴더들을 대상 디렉토리로 이동합니다.
      */
-    suspend fun moveFolders(folderPaths: List<String>, targetDir: File): BatchOperationResult<String> =
-        fileOps.moveFolders(folderPaths, targetDir)
+    suspend fun moveFolders(folderPaths: List<String>, targetDir: File, control: OperationControl? = null): BatchOperationResult<String> =
+        fileOps.moveFolders(folderPaths, targetDir, control)
 
     /**
-     * 선택한 폴더들을 대상 디렉토리로 복사합니다.
+     * 선택한 폴더들을 대상 디렉토리로 복사합니다. 성공한 폴더 수를 돌려준다.
      */
-    suspend fun copyFolders(folderPaths: List<String>, targetDir: File): Int =
-        fileOps.copyFolders(folderPaths, targetDir)
+    suspend fun copyFolders(folderPaths: List<String>, targetDir: File, control: OperationControl? = null): Int =
+        fileOps.copyFolders(folderPaths, targetDir, control).successCount
+
+    /** [copyFolders]와 같지만 되돌리기에 쓸 복사본 목록까지 돌려준다. */
+    suspend fun copyFoldersDetailed(folderPaths: List<String>, targetDir: File, control: OperationControl? = null): FolderCopyResult =
+        fileOps.copyFolders(folderPaths, targetDir, control)
+
+    // --- 되돌리기(undo) ---
+
+    /** 이동했던 파일을 원래 경로로 되돌린다([planMoveBack]으로 거른 항목). */
+    suspend fun moveFilesBack(entries: List<MovedFile>, control: OperationControl? = null): BatchOperationResult<MediaItem> =
+        fileOps.moveFilesBack(entries, control)
+
+    /** 이동했던 폴더를 원래 경로로 되돌린다. */
+    suspend fun moveFoldersBack(entries: List<MovedFolder>, control: OperationControl? = null): BatchOperationResult<String> =
+        fileOps.moveFoldersBack(entries, control)
+
+    /** 복사로 만든 파일만 지우고 MediaStore 행을 정리한다. */
+    suspend fun deleteCreatedCopies(paths: List<String>, control: OperationControl? = null): Int =
+        fileOps.deleteCreatedCopies(paths, control)
+
+    /** 폴더 복사로 만든 파일만 지우고 빈 복사본 폴더를 정리한다. */
+    suspend fun deleteCopiedFolders(copies: List<CopiedFolder>, control: OperationControl? = null): Int =
+        fileOps.deleteCopiedFolders(copies, control)
 
     fun getHiddenFolders(): Set<String> {
         val p = try { appContext.getSharedPreferences(PREFS_HIDDEN, Context.MODE_PRIVATE) } catch (_: Exception) { null }
@@ -1010,8 +1033,8 @@ class MediaRepository(context: Context) {
      * 폴더의 이름을 변경합니다.
      * 파일시스템 이름 변경 -> MediaStore 구 경로 삭제 -> 새 경로 인덱싱 -> 커버 및 숨김 설정 마이그레이션
      */
-    suspend fun renameFolder(folderPath: String, newName: String): Result<String> =
-        fileOps.renameFolder(folderPath, newName)
+    suspend fun renameFolder(folderPath: String, newName: String, control: OperationControl? = null): Result<String> =
+        fileOps.renameFolder(folderPath, newName, control)
 
     companion object {
         internal const val PREFS_HIDDEN = "np_gallery_hidden_folders"
