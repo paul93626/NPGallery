@@ -2,6 +2,7 @@ package com.np.gallery.data
 
 import android.content.Context
 import android.net.Uri
+import com.np.gallery.R
 import com.np.gallery.model.BatchOperationResult
 import com.np.gallery.model.CopyResult
 import com.np.gallery.model.ItemOpStatus
@@ -484,27 +485,27 @@ internal class MediaFileOperations(
     suspend fun renameFolder(folderPath: String, newName: String): Result<String> = withContext(Dispatchers.IO) {
         val trimmedNewName = newName.trim()
         if (trimmedNewName.isEmpty()) {
-            return@withContext Result.failure(IllegalArgumentException("폴더 이름을 입력해주세요."))
+            return@withContext Result.failure(IllegalArgumentException(appContext.getString(R.string.core_rename_error_empty)))
         }
         val invalidChars = charArrayOf('/', '\\', ':', '*', '?', '"', '<', '>', '|')
         if (trimmedNewName.any { it in invalidChars }) {
-            return@withContext Result.failure(IllegalArgumentException("폴더 이름에 특수문자(/, \\, :, *, ?, \", <, >, |)를 사용할 수 없습니다."))
+            return@withContext Result.failure(IllegalArgumentException(appContext.getString(R.string.core_rename_error_invalid_chars)))
         }
 
         val srcDir = File(folderPath)
         if (!srcDir.exists() || !srcDir.isDirectory) {
-            return@withContext Result.failure(IllegalArgumentException("존재하지 않는 폴더입니다."))
+            return@withContext Result.failure(IllegalArgumentException(appContext.getString(R.string.core_rename_error_not_found)))
         }
 
         val root = repo.getStorageRoot()
         if (srcDir.absolutePath == root.absolutePath) {
-            return@withContext Result.failure(IllegalArgumentException("최상위 저장소 루트의 이름은 변경할 수 없습니다."))
+            return@withContext Result.failure(IllegalArgumentException(appContext.getString(R.string.core_rename_error_root)))
         }
 
-        val parent = srcDir.parentFile ?: return@withContext Result.failure(IllegalArgumentException("상위 폴더를 찾을 수 없습니다."))
+        val parent = srcDir.parentFile ?: return@withContext Result.failure(IllegalArgumentException(appContext.getString(R.string.core_rename_error_no_parent)))
         val destDir = File(parent, trimmedNewName)
         if (destDir.exists()) {
-            return@withContext Result.failure(IllegalArgumentException("이미 같은 이름의 폴더가 존재합니다."))
+            return@withContext Result.failure(IllegalArgumentException(appContext.getString(R.string.core_rename_error_exists)))
         }
 
         val snapshots = snapshotFiles(srcDir)
@@ -518,22 +519,22 @@ internal class MediaFileOperations(
         } else {
             val copyStatus = copyTreeVerified(snapshots, destDir, createdFiles)
             if (copyStatus == TreeCopyStatus.COPY_FAILED) {
-                return@withContext Result.failure(IllegalStateException("폴더 복사 중 오류가 발생하여 작업을 취소하고 원본을 보존했습니다."))
+                return@withContext Result.failure(IllegalStateException(appContext.getString(R.string.core_rename_error_copy_failed)))
             }
             if (copyStatus == TreeCopyStatus.VERIFICATION_FAILED) {
-                return@withContext Result.failure(IllegalStateException("복사된 파일 검증에 실패하여 작업을 취소하고 원본을 보존했습니다."))
+                return@withContext Result.failure(IllegalStateException(appContext.getString(R.string.core_rename_error_verify_failed)))
             }
 
             val scanResults = mediaStore.scanFilesAwait(createdFiles.map { it.absolutePath })
             if (!allMediaRegistered(createdFiles, scanResults)) {
                 // MediaStore 등록 실패 시 새 위치 산출물 롤백 및 원본 100% 보존
                 destDir.deleteRecursively()
-                return@withContext Result.failure(IllegalStateException("새 파일 MediaStore 등록에 실패하여 원본을 안전하게 보존하고 작업을 취소했습니다."))
+                return@withContext Result.failure(IllegalStateException(appContext.getString(R.string.core_rename_error_register_failed)))
             }
 
             srcDir.deleteRecursively()
             if (srcDir.exists()) {
-                return@withContext Result.failure(IllegalStateException("새 위치로 복사 및 등록되었으나 원본 폴더 삭제에 실패했습니다."))
+                return@withContext Result.failure(IllegalStateException(appContext.getString(R.string.core_rename_error_source_not_deleted)))
             }
 
             for (snap in snapshots) {

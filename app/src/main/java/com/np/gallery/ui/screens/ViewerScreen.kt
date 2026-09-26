@@ -3,6 +3,7 @@ package com.np.gallery.ui.screens
 import android.app.WallpaperManager
 import android.content.Intent
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -90,6 +91,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -98,6 +100,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.repeatCount
+import com.np.gallery.R
 import com.np.gallery.model.ExifHelper
 import com.np.gallery.model.MediaDetails
 import com.np.gallery.model.MediaItem
@@ -117,17 +120,17 @@ import java.util.Locale
  * 사진 화면 맞춤 모드
  */
 enum class ImageFitMode(
-    val title: String,
-    val description: String,
+    @StringRes val titleRes: Int,
+    @StringRes val descriptionRes: Int,
     val contentScale: ContentScale,
     val icon: ImageVector
 ) {
-    FIT("화면 맞춤", "원본 비율 유지, 화면 안에 맞춤", ContentScale.Fit, Icons.Filled.FitScreen),
-    FIT_WIDTH("가로 맞춤", "가로 너비에 맞춤", ContentScale.FillWidth, Icons.Filled.SwapHoriz),
-    FIT_HEIGHT("세로 맞춤", "세로 높이에 맞춤", ContentScale.FillHeight, Icons.Filled.SwapVert),
-    CROP("화면 채우기 (확대)", "여백 없이 화면을 꽉 채움", ContentScale.Crop, Icons.Filled.CropFree),
-    STRETCH("화면 늘림", "화면 크기에 맞춰 늘림", ContentScale.FillBounds, Icons.Filled.AspectRatio),
-    ORIGINAL("원본 크기 (1:1)", "이미지 원본 100% 픽셀 크기", ContentScale.None, Icons.Filled.ZoomIn)
+    FIT(R.string.viewer_fit_fit, R.string.viewer_fit_fit_desc, ContentScale.Fit, Icons.Filled.FitScreen),
+    FIT_WIDTH(R.string.viewer_fit_width, R.string.viewer_fit_width_desc, ContentScale.FillWidth, Icons.Filled.SwapHoriz),
+    FIT_HEIGHT(R.string.viewer_fit_height, R.string.viewer_fit_height_desc, ContentScale.FillHeight, Icons.Filled.SwapVert),
+    CROP(R.string.viewer_fit_crop, R.string.viewer_fit_crop_desc, ContentScale.Crop, Icons.Filled.CropFree),
+    STRETCH(R.string.viewer_fit_stretch, R.string.viewer_fit_stretch_desc, ContentScale.FillBounds, Icons.Filled.AspectRatio),
+    ORIGINAL(R.string.viewer_fit_original, R.string.viewer_fit_original_desc, ContentScale.None, Icons.Filled.ZoomIn)
 }
 
 @OptIn(
@@ -195,7 +198,7 @@ fun ViewerScreen(
                 .background(Color.Black),
             contentAlignment = Alignment.Center
         ) {
-            Text("미디어가 없습니다", color = Color.White)
+            Text(stringResource(R.string.viewer_no_media), color = Color.White)
         }
         return
     }
@@ -265,7 +268,7 @@ fun ViewerScreen(
                 pagerState.animateScrollToPage(0)
             } else {
                 isSlideshowActive = false
-                Toast.makeText(context, "슬라이드쇼 완료", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.viewer_slideshow_finished), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -316,7 +319,7 @@ fun ViewerScreen(
                         fitMode = videoFitMode,
                         onFitModeChange = { newMode ->
                             videoFitMode = newMode
-                            hudText = newMode.title
+                            hudText = context.getString(newMode.titleRes)
                             hudIcon = newMode.icon
                         },
                         onScaleChange = { newScale ->
@@ -390,7 +393,7 @@ fun ViewerScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "슬라이드쇼 재생 중 (${slideshowInterval}초)",
+                        text = stringResource(R.string.viewer_slideshow_playing, slideshowInterval),
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White
                     )
@@ -401,7 +404,7 @@ fun ViewerScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Pause,
-                            contentDescription = "중지",
+                            contentDescription = stringResource(R.string.viewer_stop),
                             tint = Color.White,
                             modifier = Modifier.size(16.dp)
                         )
@@ -441,7 +444,7 @@ fun ViewerScreen(
                     }) {
                         Icon(
                             imageVector = Icons.Default.ArrowBack,
-                            contentDescription = "뒤로가기",
+                            contentDescription = stringResource(R.string.viewer_back),
                             tint = Color.White
                         )
                     }
@@ -453,7 +456,7 @@ fun ViewerScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             modifier = Modifier.padding(end = 8.dp)
                         ) {
-                            Text("선택", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.select), fontWeight = FontWeight.Bold)
                         }
                     }
                     // 화면 맞춤 드롭다운 메뉴 (사진 및 동영상 대응)
@@ -463,7 +466,7 @@ fun ViewerScreen(
                         IconButton(onClick = { showFitMenu = true }) {
                             Icon(
                                 imageVector = currentIcon,
-                                contentDescription = "화면 맞춤",
+                                contentDescription = stringResource(R.string.viewer_fit_fit),
                                 tint = Color.White
                             )
                         }
@@ -478,7 +481,7 @@ fun ViewerScreen(
                                         text = {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
-                                                    mode.title,
+                                                    stringResource(mode.titleRes),
                                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                                 )
                                                 if (isSelected) {
@@ -500,7 +503,7 @@ fun ViewerScreen(
                                         },
                                         onClick = {
                                             videoFitMode = mode
-                                            hudText = mode.title
+                                            hudText = context.getString(mode.titleRes)
                                             hudIcon = mode.icon
                                             showFitMenu = false
                                         }
@@ -513,7 +516,7 @@ fun ViewerScreen(
                                         text = {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
-                                                    mode.title,
+                                                    stringResource(mode.titleRes),
                                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                                 )
                                                 if (isSelected) {
@@ -535,7 +538,7 @@ fun ViewerScreen(
                                         },
                                         onClick = {
                                             imageFitMode = mode
-                                            hudText = mode.title
+                                            hudText = context.getString(mode.titleRes)
                                             hudIcon = mode.icon
                                             showFitMenu = false
                                         }
@@ -554,7 +557,7 @@ fun ViewerScreen(
                     }) {
                         Icon(
                             imageVector = Icons.Default.Info,
-                            contentDescription = "상세 정보",
+                            contentDescription = stringResource(R.string.info_title),
                             tint = Color.White
                         )
                     }
@@ -563,7 +566,7 @@ fun ViewerScreen(
                     IconButton(onClick = { showMoreMenu = true }) {
                         Icon(
                             imageVector = Icons.Default.MoreVert,
-                            contentDescription = "더보기",
+                            contentDescription = stringResource(R.string.viewer_more),
                             tint = Color.White
                         )
                     }
@@ -573,7 +576,7 @@ fun ViewerScreen(
                         onDismissRequest = { showMoreMenu = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("화면 맞춤...") },
+                            text = { Text(stringResource(R.string.viewer_menu_fit)) },
                             leadingIcon = {
                                 Icon(Icons.Filled.FitScreen, contentDescription = null)
                             },
@@ -584,7 +587,7 @@ fun ViewerScreen(
                         )
                         DropdownMenuItem(
                             text = {
-                                Text(if (isSlideshowActive) "슬라이드쇼 중지" else "슬라이드쇼 시작")
+                                Text(if (isSlideshowActive) stringResource(R.string.viewer_slideshow_stop) else stringResource(R.string.viewer_slideshow_start))
                             },
                             leadingIcon = {
                                 Icon(
@@ -602,7 +605,7 @@ fun ViewerScreen(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("상세정보 (Exif)") },
+                            text = { Text(stringResource(R.string.viewer_menu_exif)) },
                             leadingIcon = {
                                 Icon(Icons.Default.Info, contentDescription = null)
                             },
@@ -616,19 +619,19 @@ fun ViewerScreen(
                         )
                         if (!currentItem.isVideo) {
                             DropdownMenuItem(
-                                text = { Text("갤러리 앱 배경으로 설정") },
+                                text = { Text(stringResource(R.string.viewer_menu_set_app_background)) },
                                 leadingIcon = {
                                     Icon(Icons.Default.Wallpaper, contentDescription = null)
                                 },
                                 onClick = {
                                     showMoreMenu = false
                                     vm.setAppBackground(currentItem.uri.toString())
-                                    Toast.makeText(context, "현재 사진이 갤러리 앱 배경화면으로 설정되었습니다.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.viewer_app_background_set), Toast.LENGTH_SHORT).show()
                                 }
                             )
                         } else {
                             DropdownMenuItem(
-                                text = { Text("GIF 움짤 만들기...") },
+                                text = { Text(stringResource(R.string.viewer_menu_make_gif)) },
                                 leadingIcon = {
                                     Icon(Icons.Default.Animation, contentDescription = null)
                                 },
@@ -639,7 +642,7 @@ fun ViewerScreen(
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("이 폴더의 대표 커버로 설정") },
+                            text = { Text(stringResource(R.string.viewer_menu_set_folder_cover)) },
                             leadingIcon = {
                                 Icon(Icons.Default.Wallpaper, contentDescription = null)
                             },
@@ -651,7 +654,7 @@ fun ViewerScreen(
                                 val targetFolderPath = parentDir?.absolutePath ?: currentItem.bucketName
                                 vm.setCustomFolderCover(targetFolderPath, currentItem.uri.toString())
                                 val folderName = parentDir?.name ?: currentItem.bucketName
-                                Toast.makeText(context, "'$folderName' 폴더의 대표 썸네일로 설정되었습니다.", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.viewer_folder_cover_set, folderName), Toast.LENGTH_SHORT).show()
                             }
                         )
                     }
@@ -687,12 +690,12 @@ fun ViewerScreen(
                         if (currentItem.fullPath.isNotBlank()) {
                             vm.toggleFavorite(currentItem)
                         } else {
-                            Toast.makeText(context, "외부 미디어는 즐겨찾기에 추가할 수 없습니다.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.viewer_favorite_external), Toast.LENGTH_SHORT).show()
                         }
                     }) {
                         Icon(
                             imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            contentDescription = "즐겨찾기",
+                            contentDescription = stringResource(R.string.viewer_favorite),
                             tint = if (isFavorite) Color(0xFFFF4081) else Color.White
                         )
                     }
@@ -712,7 +715,7 @@ fun ViewerScreen(
                     }) {
                         Icon(
                             imageVector = Icons.Default.RotateRight,
-                            contentDescription = "90도 회전",
+                            contentDescription = stringResource(R.string.viewer_rotate_90),
                             tint = Color.White
                         )
                     }
@@ -728,14 +731,14 @@ fun ViewerScreen(
                                 putExtra(Intent.EXTRA_STREAM, currentItem.uri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            context.startActivity(Intent.createChooser(shareIntent, "공유"))
+                            context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.share)))
                         } catch (e: Exception) {
-                            Toast.makeText(context, "공유 실패: ${e.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.viewer_share_failed, e.message), Toast.LENGTH_SHORT).show()
                         }
                     }) {
                         Icon(
                             imageVector = Icons.Default.Share,
-                            contentDescription = "공유",
+                            contentDescription = stringResource(R.string.share),
                             tint = Color.White
                         )
                     }
@@ -747,14 +750,14 @@ fun ViewerScreen(
                                 setDataAndType(currentItem.uri, currentItem.mimeType)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            context.startActivity(Intent.createChooser(editIntent, "사진 편집"))
+                            context.startActivity(Intent.createChooser(editIntent, context.getString(R.string.viewer_edit_chooser)))
                         } catch (e: Exception) {
-                            Toast.makeText(context, "편집 가능한 앱을 찾을 수 없습니다", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.viewer_edit_no_app), Toast.LENGTH_SHORT).show()
                         }
                     }) {
                         Icon(
                             imageVector = Icons.Default.Edit,
-                            contentDescription = "편집",
+                            contentDescription = stringResource(R.string.viewer_edit),
                             tint = Color.White
                         )
                     }
@@ -765,7 +768,7 @@ fun ViewerScreen(
                     }) {
                         Icon(
                             imageVector = Icons.Default.Delete,
-                            contentDescription = "삭제",
+                            contentDescription = stringResource(R.string.delete),
                             tint = Color.White
                         )
                     }
@@ -777,7 +780,7 @@ fun ViewerScreen(
                         }) {
                             Icon(
                                 imageVector = Icons.Default.Wallpaper,
-                                contentDescription = "배경화면 설정",
+                                contentDescription = stringResource(R.string.viewer_set_wallpaper),
                                 tint = Color.White
                             )
                         }
@@ -787,7 +790,7 @@ fun ViewerScreen(
                         }) {
                             Icon(
                                 imageVector = Icons.Default.Animation,
-                                contentDescription = "GIF 움짤 추출",
+                                contentDescription = stringResource(R.string.viewer_gif_extract),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -884,16 +887,16 @@ fun ViewerScreen(
             onDismissRequest = { showDeleteConfirmDialog = false },
             title = {
                 Text(
-                    text = if (trashEnabled) "휴지통으로 이동" else "영구 삭제 확인",
+                    text = if (trashEnabled) stringResource(R.string.viewer_delete_title_trash) else stringResource(R.string.viewer_delete_title_permanent),
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
                 Text(
                     text = if (trashEnabled) {
-                        "'${currentItem.displayName}' 미디어를 휴지통으로 이동하시겠습니까?\n(${trashRetentionDays}일 동안 보관 후 자동으로 영구 삭제됩니다.)"
+                        stringResource(R.string.viewer_delete_message_trash, currentItem.displayName, trashRetentionDays)
                     } else {
-                        "'${currentItem.displayName}' 미디어를 영구적으로 삭제하시겠습니까?\n이 작업은 되돌릴 수 없으며 기기에서 완전히 삭제됩니다."
+                        stringResource(R.string.viewer_delete_message_permanent, currentItem.displayName)
                     }
                 )
             },
@@ -905,19 +908,19 @@ fun ViewerScreen(
                             vm.deleteSingle(currentItem.id)
                             Toast.makeText(
                                 context,
-                                if (trashEnabled) "휴지통으로 이동되었습니다." else "영구 삭제되었습니다.",
+                                context.getString(if (trashEnabled) R.string.viewer_moved_to_trash else R.string.viewer_deleted_permanently),
                                 Toast.LENGTH_SHORT
                             ).show()
                             if (items.size <= 1) {
                                 onBack()
                             }
                         } else {
-                            Toast.makeText(context, "외부 앱의 미디어는 삭제할 수 없습니다.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.viewer_delete_external), Toast.LENGTH_SHORT).show()
                         }
                     }
                 ) {
                     Text(
-                        text = if (trashEnabled) "휴지통으로 이동" else "영구 삭제",
+                        text = if (trashEnabled) stringResource(R.string.viewer_delete_title_trash) else stringResource(R.string.viewer_delete_permanent),
                         color = if (trashEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.Bold
                     )
@@ -925,7 +928,7 @@ fun ViewerScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text("취소")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
@@ -1133,7 +1136,7 @@ private fun ZoomableImageView(
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = "🔍 ${(scale * 10).toInt() / 10f}x (탭하여 초기화)",
+                        text = "🔍 " + stringResource(R.string.viewer_zoom_reset_hint, ((scale * 10).toInt() / 10f).toString()),
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White
                     )

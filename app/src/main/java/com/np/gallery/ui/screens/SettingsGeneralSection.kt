@@ -44,9 +44,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.np.gallery.R
 import com.np.gallery.ui.GalleryViewModel
 import com.np.gallery.ui.theme.ThemePalette
 import kotlin.math.roundToInt
@@ -66,14 +68,15 @@ internal fun GeneralSection(
     val folderCardAlpha by vm.folderCardAlpha.collectAsState()
     val customPalettes by vm.customPalettes.collectAsState()
     val activeCustomPalette by vm.activeCustomPalette.collectAsState()
+    val backgroundResetMessage = stringResource(R.string.settings_general_background_reset_toast)
 
     Text(
-        text = "테마 팔레트",
+        text = stringResource(R.string.settings_general_palette_title),
         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
         color = MaterialTheme.colorScheme.primary
     )
     Text(
-        text = "선택한 팔레트가 상단 상태바부터 앱 전체에 즉시 반영됩니다.",
+        text = stringResource(R.string.settings_general_palette_desc),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
@@ -92,7 +95,7 @@ internal fun GeneralSection(
                 previewPrimary = palette.previewPrimary,
                 previewSecondary = palette.previewSecondary,
                 previewBackground = palette.previewBackground,
-                label = palette.title,
+                label = stringResource(palette.titleRes),
                 isSelected = isSelected,
                 onClick = { vm.setThemePalette(palette) }
             )
@@ -125,7 +128,7 @@ internal fun GeneralSection(
                 ) {
                     Icon(
                         Icons.Filled.Add,
-                        contentDescription = "DIY 팔레트 추가",
+                        contentDescription = stringResource(R.string.settings_general_cd_add_diy_palette),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp)
                     )
@@ -145,10 +148,10 @@ internal fun GeneralSection(
     val selectedPaletteSubtitle: String
     if (isCustomActive && activeCustomPalette != null) {
         selectedPaletteTitle = activeCustomPalette!!.title
-        selectedPaletteSubtitle = "DIY 커스텀 팔레트 • 길게 눌러 삭제"
+        selectedPaletteSubtitle = stringResource(R.string.settings_general_diy_palette_subtitle)
     } else {
-        selectedPaletteTitle = themePalette.title
-        selectedPaletteSubtitle = themePalette.subtitle
+        selectedPaletteTitle = stringResource(themePalette.titleRes)
+        selectedPaletteSubtitle = stringResource(themePalette.subtitleRes)
     }
     AnimatedVisibility(
         visible = true,
@@ -211,14 +214,14 @@ internal fun GeneralSection(
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = "갤러리 앱 내 배경화면",
+            text = stringResource(R.string.settings_general_app_background_title),
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.primary
         )
     }
 
     Text(
-        text = "QuickPic의 인기 기능: 갤러리 메인 화면 뒷배경으로 표시할 커스텀 사진을 설정합니다.",
+        text = stringResource(R.string.settings_general_app_background_desc),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
@@ -233,7 +236,7 @@ internal fun GeneralSection(
         ) {
             AsyncImage(
                 model = appBackgroundUri,
-                contentDescription = "배경화면 미리보기",
+                contentDescription = stringResource(R.string.settings_general_cd_background_preview),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(56.dp)
@@ -243,7 +246,7 @@ internal fun GeneralSection(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "투명도 오버레이: ${(appBackgroundAlpha * 100).roundToInt()}%",
+                    stringResource(R.string.settings_general_overlay_alpha, (appBackgroundAlpha * 100).roundToInt()),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
                 )
                 Slider(
@@ -258,7 +261,7 @@ internal fun GeneralSection(
         OutlinedButton(
             onClick = {
                 vm.clearAppBackground()
-                Toast.makeText(context, "배경화면이 기본값으로 초기화되었습니다.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, backgroundResetMessage, Toast.LENGTH_SHORT).show()
             },
             colors = ButtonDefaults.outlinedButtonColors(
                 contentColor = MaterialTheme.colorScheme.error
@@ -267,7 +270,7 @@ internal fun GeneralSection(
         ) {
             Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("기본으로 돌리기")
+            Text(stringResource(R.string.settings_general_background_reset))
         }
     } else {
         Surface(
@@ -290,12 +293,12 @@ internal fun GeneralSection(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
                     Text(
-                        "현재 기본 배경화면 적용 중",
+                        stringResource(R.string.settings_general_default_background_active),
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        "사진 뷰어 메뉴의 [배경화면] 옵션에서 원하는 사진을 앱 배경으로 설정할 수 있습니다.",
+                        stringResource(R.string.settings_general_default_background_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -310,12 +313,12 @@ internal fun GeneralSection(
     )
 
     Text(
-        text = "폴더 썸네일 투명도",
+        text = stringResource(R.string.settings_general_folder_alpha_title),
         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
         color = MaterialTheme.colorScheme.primary
     )
     Text(
-        text = "갤러리 배경화면이 비치도록 폴더 썸네일(그리드 커버 사진)의 투명도를 조절합니다. 내리면 불투명(선명), 올리면 투명(배경 비침)해집니다.",
+        text = stringResource(R.string.settings_general_folder_alpha_desc),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
@@ -327,7 +330,7 @@ internal fun GeneralSection(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "투명도: ${currentTransparency}%",
+            text = stringResource(R.string.settings_general_transparency_value, currentTransparency),
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
             modifier = Modifier.width(90.dp)
         )
@@ -348,12 +351,12 @@ internal fun GeneralSection(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = "0% (기본 • 불투명)",
+            text = stringResource(R.string.settings_general_transparency_min),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = "80% (투명 • 배경 비침)",
+            text = stringResource(R.string.settings_general_transparency_max),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

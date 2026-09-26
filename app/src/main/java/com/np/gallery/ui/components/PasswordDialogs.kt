@@ -37,11 +37,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.np.gallery.R
 import java.security.MessageDigest
 
 fun Context.findActivity(): Activity? {
@@ -146,9 +148,9 @@ object BiometricHelper {
             val signal = CancellationSignal()
             try {
                 val prompt = android.hardware.biometrics.BiometricPrompt.Builder(activity)
-                    .setTitle("지문 인증")
-                    .setSubtitle("지문 센서를 터치하여 숨김 모드를 해제하세요.")
-                    .setNegativeButton("숫자 PIN 입력", activity.mainExecutor) { _, _ ->
+                    .setTitle(activity.getString(R.string.settings_biometric_prompt_title))
+                    .setSubtitle(activity.getString(R.string.settings_biometric_prompt_subtitle))
+                    .setNegativeButton(activity.getString(R.string.settings_biometric_prompt_use_pin), activity.mainExecutor) { _, _ ->
                         // Fallback to PIN in UI
                     }
                     .build()
@@ -165,19 +167,19 @@ object BiometricHelper {
                             if (errorCode != android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED &&
                                 errorCode != android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_CANCELED
                             ) {
-                                onError(errString?.toString() ?: "지문 인식 오류")
+                                onError(errString?.toString() ?: activity.getString(R.string.settings_biometric_error_generic))
                             }
                         }
 
                         override fun onAuthenticationFailed() {
-                            onError("지문이 일치하지 않습니다. 다시 시도해주세요.")
+                            onError(activity.getString(R.string.settings_biometric_error_mismatch))
                         }
                     }
                 )
                 return signal
             } catch (e: Throwable) {
                 e.printStackTrace()
-                onError("생체 인증을 시작할 수 없습니다.")
+                onError(activity.getString(R.string.settings_biometric_error_start))
             }
         }
         return null
@@ -196,6 +198,8 @@ fun CreatePasswordDialog(
     var confirmPassword by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    val errorEnterPin = stringResource(R.string.settings_password_error_enter_pin)
+    val errorMismatch = stringResource(R.string.settings_password_error_mismatch)
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -207,12 +211,12 @@ fun CreatePasswordDialog(
             )
         },
         title = {
-            Text("숫자 PIN 비밀번호 설정", fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.settings_password_create_title), fontWeight = FontWeight.Bold)
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "이 앱에서 숨김 파일·폴더를 표시할 때 물어볼 숫자 PIN을 설정하세요.\n파일 자체는 암호화되지 않아 파일 관리자나 PC에서는 보일 수 있습니다.",
+                    text = stringResource(R.string.settings_password_create_desc),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -225,8 +229,8 @@ fun CreatePasswordDialog(
                         password = input.filter { it.isDigit() }
                         errorMessage = null
                     },
-                    label = { Text("새 숫자 PIN") },
-                    placeholder = { Text("숫자로만 입력") },
+                    label = { Text(stringResource(R.string.settings_password_new_pin)) },
+                    placeholder = { Text(stringResource(R.string.settings_password_digits_only)) },
                     singleLine = true,
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -249,8 +253,8 @@ fun CreatePasswordDialog(
                         confirmPassword = input.filter { it.isDigit() }
                         errorMessage = null
                     },
-                    label = { Text("숫자 PIN 확인") },
-                    placeholder = { Text("숫자로만 입력") },
+                    label = { Text(stringResource(R.string.settings_password_confirm_pin)) },
+                    placeholder = { Text(stringResource(R.string.settings_password_digits_only)) },
                     singleLine = true,
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -268,22 +272,22 @@ fun CreatePasswordDialog(
             TextButton(
                 onClick = {
                     if (password.isEmpty()) {
-                        errorMessage = "숫자 PIN을 입력해주세요."
+                        errorMessage = errorEnterPin
                         return@TextButton
                     }
                     if (password != confirmPassword) {
-                        errorMessage = "비밀번호가 일치하지 않습니다."
+                        errorMessage = errorMismatch
                         return@TextButton
                     }
                     onPasswordCreated(SecurityUtils.hashPassword(password))
                 }
             ) {
-                Text("비밀번호 설정")
+                Text(stringResource(R.string.settings_password_create_confirm))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("취소")
+                Text(stringResource(R.string.cancel))
             }
         }
     )
@@ -305,6 +309,7 @@ fun VerifyPasswordDialog(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val isBiometricAvailable = remember(context) { BiometricHelper.isBiometricAvailable(context) }
     var cancellationSignal by remember { mutableStateOf<CancellationSignal?>(null) }
+    val errorIncorrect = stringResource(R.string.settings_password_error_incorrect)
 
     fun startBiometricAuth() {
         val act = context.findActivity()
@@ -336,7 +341,7 @@ fun VerifyPasswordDialog(
             )
         },
         title = {
-            Text("숨김 모드 인증", fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.settings_password_verify_title), fontWeight = FontWeight.Bold)
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -349,18 +354,18 @@ fun VerifyPasswordDialog(
                     ) {
                         Icon(Icons.Filled.Fingerprint, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("지문으로 바로 인증하기")
+                        Text(stringResource(R.string.settings_password_verify_fingerprint))
                     }
 
                     Text(
-                        text = "또는 숫자 PIN 입력",
+                        text = stringResource(R.string.settings_password_verify_or_pin),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
                 } else {
                     Text(
-                        text = "숨김 파일 및 폴더를 표시하려면 숫자 PIN을 입력하세요.",
+                        text = stringResource(R.string.settings_password_verify_desc),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -373,8 +378,8 @@ fun VerifyPasswordDialog(
                         password = input.filter { it.isDigit() }
                         errorMessage = null
                     },
-                    label = { Text("숫자 PIN") },
-                    placeholder = { Text("숫자 키패드") },
+                    label = { Text(stringResource(R.string.settings_password_pin)) },
+                    placeholder = { Text(stringResource(R.string.settings_password_keypad)) },
                     singleLine = true,
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -404,16 +409,16 @@ fun VerifyPasswordDialog(
                         if (SecurityUtils.isLegacyHash(correctHash)) onUpgradeHash(SecurityUtils.hashPassword(password))
                         onSuccess()
                     } else {
-                        errorMessage = "비밀번호가 일치하지 않습니다."
+                        errorMessage = errorIncorrect
                     }
                 }
             ) {
-                Text("확인")
+                Text(stringResource(R.string.confirm))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("취소")
+                Text(stringResource(R.string.cancel))
             }
         }
     )
@@ -433,6 +438,9 @@ fun ChangePasswordDialog(
     var confirmPassword by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    val errorCurrentMismatch = stringResource(R.string.settings_password_error_current_mismatch)
+    val errorEnterNewPin = stringResource(R.string.settings_password_error_enter_new_pin)
+    val errorNewMismatch = stringResource(R.string.settings_password_error_new_mismatch)
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -444,7 +452,7 @@ fun ChangePasswordDialog(
             )
         },
         title = {
-            Text("숫자 PIN 변경", fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.settings_password_change_title), fontWeight = FontWeight.Bold)
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -455,7 +463,7 @@ fun ChangePasswordDialog(
                             oldPassword = input.filter { it.isDigit() }
                             errorMessage = null
                         },
-                        label = { Text("현재 숫자 PIN") },
+                        label = { Text(stringResource(R.string.settings_password_current_pin)) },
                         singleLine = true,
                         visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -470,8 +478,8 @@ fun ChangePasswordDialog(
                         newPassword = input.filter { it.isDigit() }
                         errorMessage = null
                     },
-                    label = { Text("새 숫자 PIN") },
-                    placeholder = { Text("숫자로만 입력") },
+                    label = { Text(stringResource(R.string.settings_password_new_pin)) },
+                    placeholder = { Text(stringResource(R.string.settings_password_digits_only)) },
                     singleLine = true,
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -494,8 +502,8 @@ fun ChangePasswordDialog(
                         confirmPassword = input.filter { it.isDigit() }
                         errorMessage = null
                     },
-                    label = { Text("새 숫자 PIN 확인") },
-                    placeholder = { Text("숫자로만 입력") },
+                    label = { Text(stringResource(R.string.settings_password_confirm_new_pin)) },
+                    placeholder = { Text(stringResource(R.string.settings_password_digits_only)) },
                     singleLine = true,
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -513,26 +521,26 @@ fun ChangePasswordDialog(
             TextButton(
                 onClick = {
                     if (!correctHash.isNullOrBlank() && !SecurityUtils.verifyPassword(oldPassword, correctHash)) {
-                        errorMessage = "현재 비밀번호가 일치하지 않습니다."
+                        errorMessage = errorCurrentMismatch
                         return@TextButton
                     }
                     if (newPassword.isEmpty()) {
-                        errorMessage = "새 숫자 PIN을 입력해주세요."
+                        errorMessage = errorEnterNewPin
                         return@TextButton
                     }
                     if (newPassword != confirmPassword) {
-                        errorMessage = "새 비밀번호가 일치하지 않습니다."
+                        errorMessage = errorNewMismatch
                         return@TextButton
                     }
                     onPasswordChanged(SecurityUtils.hashPassword(newPassword))
                 }
             ) {
-                Text("변경")
+                Text(stringResource(R.string.settings_password_change_confirm))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("취소")
+                Text(stringResource(R.string.cancel))
             }
         }
     )

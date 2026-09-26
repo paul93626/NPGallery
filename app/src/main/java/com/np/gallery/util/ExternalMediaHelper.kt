@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import com.np.gallery.R
 import com.np.gallery.model.MediaItem
 import java.io.File
 
@@ -34,7 +35,8 @@ object ExternalMediaHelper {
      * 외부 URI (content:// 또는 file://)로부터 MediaItem 객체 생성
      */
     fun createMediaItemFromUri(context: Context, uri: Uri, mimeType: String? = null): MediaItem {
-        var displayName = "외부 미디어"
+        val externalMediaName: String? = context.getString(R.string.core_external_media) // mock Context는 null
+        var displayName = externalMediaName ?: ""
         var size = 0L
         var mime = mimeType ?: try {
             context.contentResolver.getType(uri)

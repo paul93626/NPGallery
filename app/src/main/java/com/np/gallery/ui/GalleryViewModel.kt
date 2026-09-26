@@ -8,8 +8,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.np.gallery.R
+import com.np.gallery.data.FavoritesStore
 import com.np.gallery.data.MediaRepository
 import com.np.gallery.model.Album
 import com.np.gallery.model.AlbumViewMode
@@ -56,6 +59,13 @@ data class ClipboardState(
 
 // 갤러리 화면 상태/액션 담당
 class GalleryViewModel(application: Application) : AndroidViewModel(application) {
+
+    // 사용자에게 보이는 문구. 단위 테스트의 mock Application은 getString이 null을 돌려주므로 ""로 대체한다.
+    // (getString은 @NonNull 선언이라, 결과를 String?으로 받아야 null 대비 분기가 실제로 남는다)
+    private fun str(@StringRes id: Int, vararg args: Any): String {
+        val s: String? = getApplication<Application>().getString(id, *args)
+        return s ?: ""
+    }
 
     private val prefs =
         application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -155,9 +165,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    // 즐겨찾기 (파일 절대경로 Set)
-    private val _favorites = MutableStateFlow<Set<String>>(loadFavorites())
-    val favorites: StateFlow<Set<String>> = _favorites.asStateFlow()
+    // 즐겨찾기 (파일 절대경로 Set) — 저장·이동 반영은 FavoritesStore가 담당
+    private val favoritesStore = FavoritesStore(prefs)
+    val favorites: StateFlow<Set<String>> = favoritesStore.favorites
 
     // 다중 선택 상태 (미디어 파일 및 폴더)
     private val _selection = MutableStateFlow<Set<Long>>(emptySet())
@@ -376,7 +386,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     ) { list, isGrouped ->
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             if (!isGrouped) {
-                if (list.isEmpty()) emptyMap() else mapOf("전체" to list)
+                if (list.isEmpty()) emptyMap() else mapOf(str(R.string.core_timeline_all) to list)
             } else {
                 groupItemsByDate(list)
             }
@@ -385,7 +395,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // 즐겨찾기된 아이템 목록
     val favoriteItems: StateFlow<List<MediaItem>> = combine(
-        _items, _favorites
+        _items, favoritesStore.favorites
     ) { allItems, favs ->
         if (favs.isEmpty()) emptyList() else allItems.filter { it.fullPath in favs }
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
@@ -450,7 +460,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
                 // 최신 세대 요청이고 현재 코루틴이 여전히 유효한 경우에만 상태 업데이트
                 if (currentGen == loadGeneration.get() && isActive) {
-                    migrateLegacyFavorites(result)
+                    favoritesStore.migrateLegacyIds(result)
                     val albums = repository.albumsOf(result, currentShowHidden)
                     val tree = repository.buildFolderTree(result)
                     itemsSortOrder = currentSort
@@ -731,7 +741,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun hideFolder(folderPath: String) {
-        if (!requireAllFilesAccess("폴더 숨기기")) return
+        if (!requireAllFilesAccess(str(R.string.core_feature_hide_folder))) return
         viewModelScope.launch {
             repository.hideFolder(folderPath)
             load()
@@ -739,7 +749,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun unhideFolder(folderPath: String) {
-        if (!requireAllFilesAccess("폴더 숨김 해제")) return
+        if (!requireAllFilesAccess(str(R.string.core_feature_unhide_folder))) return
         viewModelScope.launch {
             repository.unhideFolder(folderPath)
             load()
@@ -785,7 +795,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // 폴더 이름 변경
     fun renameFolder(folderPath: String, newName: String, onResult: (Boolean, String) -> Unit) {
-        if (!requireAllFilesAccess("폴더 이름 변경")) return
+        if (!requireAllFilesAccess(str(R.string.core_feature_rename_folder))) return
         viewModelScope.launch {
             _isLoading.value = true
             try {
@@ -799,14 +809,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                             oldAbs -> setAlbumFilter(newPath)
                             oldName -> setAlbumFilter(newName)
                         }
-                        remapFavoritePaths(oldAbs, newPath)
+                        favoritesStore.onFolderMoved(oldAbs, newPath)
                         load()
                         refreshCurrentExplorer()
                         onResult(true, newPath)
                         // 미디어스캐너가 늦게 끝나도 mediaStoreObserver가 변경을 받아 다시 읽는다
                     },
                     onFailure = { err ->
-                        onResult(false, err.message ?: "폴더 이름 변경에 실패했습니다.")
+                        onResult(false, err.message ?: str(R.string.core_rename_folder_failed))
                     }
                 )
             } finally {
@@ -829,7 +839,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // 클립보드: 이동 대기 (권한이 없으면 false — 호출 측은 안내 토스트를 띄우지 않음)
     fun startMoveSelection(): Boolean {
-        if (!requireAllFilesAccess("파일 이동")) return false
+        if (!requireAllFilesAccess(str(R.string.core_feature_move_files))) return false
         val selectedMedia = getSelectedMediaItems()
         val selectedDirs = _selectedFolders.value.toList()
         if (selectedMedia.isNotEmpty() || selectedDirs.isNotEmpty()) {
@@ -846,7 +856,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // 클립보드: 복사 대기
     fun startCopySelection(): Boolean {
-        if (!requireAllFilesAccess("파일 복사")) return false
+        if (!requireAllFilesAccess(str(R.string.core_feature_copy_files))) return false
         val selectedMedia = getSelectedMediaItems()
         val selectedDirs = _selectedFolders.value.toList()
         if (selectedMedia.isNotEmpty() || selectedDirs.isNotEmpty()) {
@@ -867,7 +877,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // 현재 디렉토리에 붙여넣기(이동 또는 복사) 실행
     fun executePasteToCurrent(targetDir: File, onDone: (Int) -> Unit) {
-        if (!requireAllFilesAccess("붙여넣기")) return
+        if (!requireAllFilesAccess(str(R.string.core_feature_paste))) return
         val state = _clipboard.value ?: run {
             onDone(0)
             return
@@ -884,7 +894,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                         }
                         if (actualMoveItems.isNotEmpty()) {
                             val moveResult = repository.moveMediaItems(actualMoveItems, targetDir)
-                            rememberMovedFavorites(moveResult)
+                            favoritesStore.onItemsMoved(moveResult)
                             val movedCount = moveResult.successCount
                             count += movedCount
                             if (movedCount > 0) {
@@ -905,7 +915,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                             val folderResult = repository.moveFolders(actualMoveFolders, targetDir)
                             for (r in folderResult.results) {
                                 val target = r.targetPath
-                                if (r.isSuccess && target != null) remapFavoritePaths(File(r.item).absolutePath, target)
+                                if (r.isSuccess && target != null) favoritesStore.onFolderMoved(File(r.item).absolutePath, target)
                             }
                             count += folderResult.successCount
                         }
@@ -1084,7 +1094,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                         withContext(Dispatchers.Main) {
                             android.widget.Toast.makeText(
                                 getApplication(),
-                                "${totalFailures}개 항목을 휴지통으로 이동하지 못했습니다.",
+                                str(R.string.core_trash_move_failed_count, totalFailures),
                                 android.widget.Toast.LENGTH_LONG
                             ).show()
                         }
@@ -1204,7 +1214,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // 선택 항목 다른 폴더로 이동
     fun moveSelectedItems(targetDir: java.io.File, onDone: (Int) -> Unit) {
-        if (!requireAllFilesAccess("파일 이동")) return
+        if (!requireAllFilesAccess(str(R.string.core_feature_move_files))) return
         val selectedMedia = getSelectedMediaItems()
         if (selectedMedia.isEmpty()) {
             onDone(0)
@@ -1214,7 +1224,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             _isLoading.value = true
             try {
                 val moveResult = repository.moveMediaItems(selectedMedia, targetDir)
-                rememberMovedFavorites(moveResult)
+                favoritesStore.onItemsMoved(moveResult)
                 val movedCount = moveResult.successCount
                 val movedIds = moveResult.successfulItems.map { it.id }.toSet()
                 _items.update { cur -> cur.filterNot { it.id in movedIds } }
@@ -1231,7 +1241,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // 선택 항목 다른 폴더로 복사
     fun copySelectedItems(targetDir: java.io.File, onDone: (Int) -> Unit) {
-        if (!requireAllFilesAccess("파일 복사")) return
+        if (!requireAllFilesAccess(str(R.string.core_feature_copy_files))) return
         val selectedMedia = getSelectedMediaItems()
         if (selectedMedia.isEmpty()) {
             onDone(0)
@@ -1252,7 +1262,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // 새 앨범(폴더) 생성 및 선택 항목 이동
     fun createNewAlbum(targetDir: File, moveSelected: Boolean, onDone: (Boolean) -> Unit) {
-        if (!requireAllFilesAccess(if (moveSelected) "새 폴더로 이동" else "새 폴더 만들기")) return
+        if (!requireAllFilesAccess(str(if (moveSelected) R.string.core_feature_move_to_new_folder else R.string.core_feature_create_folder))) return
         viewModelScope.launch {
             _isLoading.value = true
             try {
@@ -1263,7 +1273,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     val selectedMedia = getSelectedMediaItems()
                     if (selectedMedia.isNotEmpty()) {
                         val moveResult = repository.moveMediaItems(selectedMedia, targetDir)
-                        rememberMovedFavorites(moveResult)
+                        favoritesStore.onItemsMoved(moveResult)
                         val movedIds = moveResult.successfulItems.map { it.id }.toSet()
                         _items.update { cur -> cur.filterNot { it.id in movedIds } }
                         currentViewerItems.update { list -> list?.filterNot { it.id in movedIds } }
@@ -1325,54 +1335,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // --- 즐겨찾기: 파일 절대경로로 저장 ---
-    // 예전에는 MediaStore ID로 저장해서, 파일을 옮기면 새 ID가 발급돼 즐겨찾기가 사라졌다.
-    // 경로로 저장하면 이동·이름변경 때 경로만 바꿔 주면 되고, 즉시 저장되므로 앱이 종료돼도 유지된다.
+    // --- 즐겨찾기: 파일 절대경로로 저장 (FavoritesStore에 위임) ---
     fun toggleFavorite(item: MediaItem) {
-        val key = item.fullPath.ifBlank { return }
-        _favorites.update { cur ->
-            (if (key in cur) cur - key else cur + key).also { saveFavorites(it) }
-        }
+        favoritesStore.toggle(item.fullPath)
     }
 
-    fun isFavorite(item: MediaItem): Boolean = item.fullPath.isNotBlank() && item.fullPath in _favorites.value
-
-    private fun rememberMovedFavorites(result: com.np.gallery.model.BatchOperationResult<MediaItem>) {
-        val moves = result.results.mapNotNull { r ->
-            val target = r.targetPath
-            if (r.isSuccess && target != null && r.item.fullPath.isNotBlank()) r.item.fullPath to target else null
-        }.toMap()
-        if (moves.isEmpty()) return
-        _favorites.update { cur ->
-            if (cur.none { it in moves }) cur
-            else cur.map { moves[it] ?: it }.toSet().also { saveFavorites(it) }
-        }
-    }
-
-    // 폴더 단위 이동/이름변경: oldDir 아래 즐겨찾기 경로의 앞부분을 newDir로 바꾼다
-    private fun remapFavoritePaths(oldDir: String, newDir: String) {
-        val oldPrefix = oldDir.trimEnd('/') + "/"
-        val newPrefix = newDir.trimEnd('/') + "/"
-        _favorites.update { cur ->
-            if (cur.none { it.startsWith(oldPrefix) }) cur
-            else cur.map { if (it.startsWith(oldPrefix)) newPrefix + it.removePrefix(oldPrefix) else it }
-                .toSet().also { saveFavorites(it) }
-        }
-    }
-
-    /** 예전 버전의 ID 기반 즐겨찾기를 첫 load() 결과로 경로 기반으로 옮긴다(1회). */
-    private fun migrateLegacyFavorites(items: List<MediaItem>) {
-        val legacy = prefs.getStringSet(KEY_FAVORITES_LEGACY_IDS, null) ?: return
-        val ids = legacy.mapNotNull { it.toLongOrNull() }.toSet()
-        val paths = items.asSequence()
-            .filter { it.fullPath.isNotBlank() }
-            // MediaStore ID, 또는 MediaStore에 없는 파일에 예전에 쓰던 32비트 경로 해시 ID
-            .filter { it.id in ids || it.fullPath.hashCode().toLong() in ids }
-            .map { it.fullPath }
-            .toSet()
-        _favorites.update { cur -> (cur + paths).also { saveFavorites(it) } }
-        prefs.edit().remove(KEY_FAVORITES_LEGACY_IDS).apply()
-    }
+    fun isFavorite(item: MediaItem): Boolean = favoritesStore.isFavorite(item.fullPath)
 
     fun deleteSingle(id: Long) {
         val allKnown = mutableMapOf<Long, MediaItem>()
@@ -1418,7 +1386,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                         loadTrash()
                     } else {
                         withContext(Dispatchers.Main) {
-                            android.widget.Toast.makeText(getApplication(), "휴지통 이동에 실패했습니다.", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(getApplication(), str(R.string.core_trash_move_failed), android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }
                     load()
@@ -1523,13 +1491,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         createSender: (List<Uri>) -> IntentSender?
     ) {
         if (_isDeleteInProgress.value || _pendingDeleteOp.value != null) {
-            showToast("진행 중인 작업이 끝난 뒤 다시 시도해 주세요.")
+            showToast(str(R.string.core_retry_after_current_task))
             return
         }
         val uris = items.map { Uri.parse(it.trashPath) }
         val sender = try { createSender(uris) } catch (_: Exception) { null }
         if (sender == null) {
-            showToast("시스템 휴지통 항목을 처리하지 못했습니다.")
+            showToast(str(R.string.core_system_trash_failed))
             return
         }
         _isDeleteInProgress.value = true
@@ -1569,14 +1537,19 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         val result = LinkedHashMap<String, MutableList<MediaItem>>()
         val nowCal = Calendar.getInstance()
         val itemCal = Calendar.getInstance()
-        val yearMonthFormat = SimpleDateFormat("yyyy년 M월", Locale.KOREA)
+        val yearMonthFormat = SimpleDateFormat(
+            str(R.string.core_timeline_month_format),
+            Locale.forLanguageTag(str(R.string.core_timeline_month_locale))
+        )
+        val todayLabel = str(R.string.core_timeline_today)
+        val yesterdayLabel = str(R.string.core_timeline_yesterday)
         val monthCache = HashMap<Int, String>()
 
         for (item in items) {
             itemCal.timeInMillis = item.dateTaken
             val label = when {
-                isSameDay(nowCal, itemCal) -> "오늘"
-                isYesterday(nowCal, itemCal) -> "어제"
+                isSameDay(nowCal, itemCal) -> todayLabel
+                isYesterday(nowCal, itemCal) -> yesterdayLabel
                 else -> {
                     val key = itemCal.get(Calendar.YEAR) * 100 + itemCal.get(Calendar.MONTH)
                     monthCache.getOrPut(key) {
@@ -1605,13 +1578,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // --- 영속화 로드 및 저장 ---
 
-
-    private fun loadFavorites(): Set<String> =
-        prefs.getStringSet(KEY_FAVORITE_PATHS, emptySet())?.toSet() ?: emptySet()
-
-    private fun saveFavorites(favs: Set<String>) {
-        prefs.edit().putStringSet(KEY_FAVORITE_PATHS, favs).apply()
-    }
 
     private fun loadColumns(): Int =
         prefs.getInt(KEY_COLUMNS, 3).coerceIn(2, 6)
@@ -1724,8 +1690,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         private const val KEY_ALBUM_VIEW_MODE = "album_view_mode"
         private const val KEY_VIEW_MODE = "view_mode"
         private const val KEY_SLIDESHOW_INTERVAL = "slideshow_interval"
-        private const val KEY_FAVORITES_LEGACY_IDS = "favorites" // 예전 ID 기반 (migrateLegacyFavorites에서 1회 변환 후 삭제)
-        private const val KEY_FAVORITE_PATHS = "favorite_paths"
         private const val KEY_CUSTOM_PALETTES = "custom_palettes"
         private const val KEY_ACTIVE_CUSTOM_PALETTE = "active_custom_palette"
         private const val KEY_EXPLORER_VIEW_TYPE = "explorer_view_type"

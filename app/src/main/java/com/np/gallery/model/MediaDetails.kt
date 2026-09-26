@@ -2,6 +2,7 @@ package com.np.gallery.model
 
 import android.content.Context
 import androidx.exifinterface.media.ExifInterface
+import com.np.gallery.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.InputStream
@@ -132,7 +133,7 @@ object ExifHelper {
             } catch (_: Exception) {}
         }
 
-        val res = if (width > 0 && height > 0) "$width × $height" else "알 수 없음"
+        val res = if (width > 0 && height > 0) "$width × $height" else context.getString(R.string.core_resolution_unknown)
 
         MediaDetails(
             displayName = item.displayName,

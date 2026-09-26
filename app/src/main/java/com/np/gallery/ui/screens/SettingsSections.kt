@@ -32,9 +32,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.np.gallery.R
 import com.np.gallery.ui.GalleryViewModel
 import java.util.Locale
 
@@ -44,13 +46,14 @@ import java.util.Locale
 @Composable
 internal fun FoldersSection(vm: GalleryViewModel) {
     val context = LocalContext.current
+    val rescanMessage = stringResource(R.string.settings_folders_rescan_toast)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .clickable {
                 vm.load()
-                Toast.makeText(context, "미디어 라이브러리를 다시 스캔했습니다.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, rescanMessage, Toast.LENGTH_SHORT).show()
             }
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -64,11 +67,11 @@ internal fun FoldersSection(vm: GalleryViewModel) {
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                "미디어 라이브러리 전체 새로고침",
+                stringResource(R.string.settings_folders_refresh_title),
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
             )
             Text(
-                "기기 내 새로 추가되거나 삭제된 사진/동영상을 즉시 동기화합니다.",
+                stringResource(R.string.settings_folders_refresh_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -78,12 +81,12 @@ internal fun FoldersSection(vm: GalleryViewModel) {
     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
 
     Text(
-        text = "폴더 숨김(.nomedia) 관리",
+        text = stringResource(R.string.settings_folders_nomedia_title),
         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
         color = MaterialTheme.colorScheme.primary
     )
     Text(
-        text = "갤러리 또는 탐색기에서 폴더를 길게 누르면 해당 폴더를 숨기거나 숨김 해제할 수 있습니다. 숨겨진 폴더는 우측 상단 더보기(⋮) 메뉴에서 비밀번호 인증 후 확인할 수 있습니다.",
+        text = stringResource(R.string.settings_folders_nomedia_desc),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 4.dp)
@@ -105,11 +108,11 @@ internal fun DisplaySection(vm: GalleryViewModel) {
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                "날짜별 그룹화",
+                stringResource(R.string.settings_display_group_by_date_title),
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
             )
             Text(
-                "전체 사진 및 앨범 내에서 '오늘', '어제', 월별 헤더로 그룹화합니다.",
+                stringResource(R.string.settings_display_group_by_date_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -123,11 +126,11 @@ internal fun DisplaySection(vm: GalleryViewModel) {
     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
 
     Text(
-        text = "동영상 재생 시간 배지",
+        text = stringResource(R.string.settings_display_duration_badge_title),
         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
     )
     Text(
-        text = "동영상 파일 썸네일 우측 하단에 재생 시간(예: 01:25)을 항상 표시합니다.",
+        text = stringResource(R.string.settings_display_duration_badge_desc),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
@@ -140,20 +143,20 @@ internal fun DisplaySection(vm: GalleryViewModel) {
 internal fun SlideshowSection(vm: GalleryViewModel) {
     val slideshowInterval by vm.slideshowIntervalSeconds.collectAsState()
     Text(
-        text = "사진 전환 간격",
+        text = stringResource(R.string.settings_slideshow_interval_title),
         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
     )
     Text(
-        text = "미디어 뷰어에서 슬라이드쇼 실행 시 사진이 자동으로 전환되는 시간입니다.",
+        text = stringResource(R.string.settings_slideshow_interval_desc),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(bottom = 6.dp)
     )
 
     listOf(
-        2 to "2초",
-        3 to "3초 (권장 기본값)",
-        5 to "5초"
+        2 to stringResource(R.string.settings_slideshow_seconds, 2),
+        3 to stringResource(R.string.settings_slideshow_seconds_recommended, 3),
+        5 to stringResource(R.string.settings_slideshow_seconds, 5)
     ).forEach { (sec, label) ->
         Row(
             modifier = Modifier
@@ -185,6 +188,7 @@ internal fun CacheSection(
     onCacheCleared: (Long) -> Unit
 ) {
     val context = LocalContext.current
+    val cacheClearedMessage = stringResource(R.string.settings_cache_cleared_toast)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -192,7 +196,7 @@ internal fun CacheSection(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                "디스크 캐시 사용량",
+                stringResource(R.string.settings_cache_usage_title),
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
             )
             Text(
@@ -203,7 +207,7 @@ internal fun CacheSection(
                 )
             )
             Text(
-                "고속 로딩을 위한 이미지/동영상 썸네일 캐시입니다.",
+                stringResource(R.string.settings_cache_usage_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -213,13 +217,13 @@ internal fun CacheSection(
             onClick = {
                 vm.clearDiskCache {
                     onCacheCleared(vm.getDiskCacheSize())
-                    Toast.makeText(context, "캐시가 깨끗이 비워졌습니다.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, cacheClearedMessage, Toast.LENGTH_SHORT).show()
                 }
             }
         ) {
             Icon(Icons.Filled.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text("캐시 비우기")
+            Text(stringResource(R.string.settings_cache_clear))
         }
     }
 }
@@ -246,7 +250,7 @@ internal fun AboutSection() {
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
             )
             Text(
-                "QuickPic 철학을 계승한 초경량 오프라인 갤러리",
+                stringResource(R.string.settings_about_tagline),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -255,9 +259,7 @@ internal fun AboutSection() {
 
     Spacer(modifier = Modifier.height(12.dp))
     Text(
-        text = "• 100% 프라이버시 보호: 인터넷 통신 권한(INTERNET)이 전혀 없는 완전한 오프라인 전용 앱입니다. 사진이나 메타데이터가 외부 서버로 절대 전송되지 않습니다.\n\n" +
-                "• 초경량 & 고성능: 64비트 네이티브 렌더링(arm64-v8a)과 메모리 캐싱으로 수천 장의 고용량 사진도 딜레이 없이 쾌적하게 탐색합니다.\n\n" +
-                "• 강력한 폴더 트리: 실제 파일시스템 물리 디렉토리 계층 탐색(파일관리자+ 스타일)을 완벽 지원합니다.",
+        text = stringResource(R.string.settings_about_body),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         lineHeight = 20.sp

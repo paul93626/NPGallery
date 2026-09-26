@@ -9,6 +9,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import java.io.File
 import androidx.exifinterface.media.ExifInterface
+import com.np.gallery.R
 import com.np.gallery.model.Album
 import com.np.gallery.model.BatchOperationResult
 import com.np.gallery.model.ExifHelper
@@ -550,7 +551,7 @@ class MediaRepository(context: Context) {
             }
         }
 
-        val res = if (width > 0 && height > 0) "$width × $height" else "알 수 없음"
+        val res = if (width > 0 && height > 0) "$width × $height" else appContext.getString(R.string.core_resolution_unknown)
 
         MediaDetails(
             displayName = item.displayName,

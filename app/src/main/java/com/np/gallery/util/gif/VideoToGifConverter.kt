@@ -10,6 +10,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.annotation.StringRes
+import com.np.gallery.R
 import com.np.gallery.model.GifResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +49,8 @@ object VideoToGifConverter {
     data class ClampResult(
         val isValid: Boolean,
         val options: GifOptions,
-        val errorMessage: String? = null
+        /** 사용자에게 보여줄 오류 메시지의 문자열 리소스 id (정상이면 null) */
+        @StringRes val errorMessageRes: Int? = null
     )
 
     fun clampOptions(options: GifOptions, videoDurationMs: Long): ClampResult {
@@ -55,7 +58,7 @@ object VideoToGifConverter {
             return ClampResult(
                 isValid = false,
                 options = options,
-                errorMessage = "유효하지 않은 영상 길이입니다."
+                errorMessageRes = R.string.viewer_gif_error_invalid_duration
             )
         }
 
@@ -194,7 +197,7 @@ object VideoToGifConverter {
 
             val clampedResult = clampOptions(options, duration)
             if (!clampedResult.isValid) {
-                return@withContext GifResult.Failure(clampedResult.errorMessage ?: "유효하지 않은 옵션입니다.")
+                return@withContext GifResult.Failure(context.getString(clampedResult.errorMessageRes ?: R.string.viewer_gif_error_invalid_options))
             }
             val safeOptions = clampedResult.options
             val safeStartMs = safeOptions.startMs
@@ -231,7 +234,7 @@ object VideoToGifConverter {
 
             val encodingSuccess = FileOutputStream(tempFile).use { os ->
                 if (!enc.start(os)) {
-                    return@withContext GifResult.Failure("GIF 인코더 초기화에 실패했습니다.")
+                    return@withContext GifResult.Failure(context.getString(R.string.viewer_gif_error_encoder_init))
                 }
 
                 for (i in 0 until totalFrames) {
@@ -264,7 +267,7 @@ object VideoToGifConverter {
 
                         val added = enc.addFrame(scaled)
                         if (!added) {
-                            return@withContext GifResult.Failure("프레임(${i + 1}) 인코딩에 실패했습니다.")
+                            return@withContext GifResult.Failure(context.getString(R.string.viewer_gif_error_frame_encode, i + 1))
                         }
                         successFrames++
                     } finally {
@@ -277,19 +280,19 @@ object VideoToGifConverter {
                 }
 
                 if (successFrames == 0) {
-                    return@withContext GifResult.Failure("유효한 비디오 프레임을 추출하지 못했습니다.")
+                    return@withContext GifResult.Failure(context.getString(R.string.viewer_gif_error_no_frames))
                 }
 
                 val finishOk = enc.finish()
                 if (!finishOk) {
-                    return@withContext GifResult.Failure("GIF 인코더 마무리에 실패했습니다.")
+                    return@withContext GifResult.Failure(context.getString(R.string.viewer_gif_error_encoder_finish))
                 }
                 os.flush()
                 true
             }
 
             if (!encodingSuccess) {
-                return@withContext GifResult.Failure("GIF 파일 생성에 실패했습니다.")
+                return@withContext GifResult.Failure(context.getString(R.string.viewer_gif_error_file_create))
             }
 
             val totalDurationMs = accumulatedDelayCs * 10L
@@ -303,9 +306,15 @@ object VideoToGifConverter {
         } catch (e: CancellationException) {
             GifResult.Cancelled
         } catch (e: OutOfMemoryError) {
-            GifResult.Failure("메모리가 부족합니다. 해상도 또는 길이를 줄여주세요.", e)
+            GifResult.Failure(context.getString(R.string.viewer_gif_error_out_of_memory), e)
         } catch (e: Exception) {
-            GifResult.Failure("GIF 변환 중 오류 발생: ${e.message ?: "알 수 없는 오류"}", e)
+            GifResult.Failure(
+                context.getString(
+                    R.string.viewer_gif_error_conversion,
+                    e.message ?: context.getString(R.string.viewer_gif_error_unknown)
+                ),
+                e
+            )
         } finally {
             tempFile?.let {
                 if (it.exists()) {
@@ -324,7 +333,7 @@ object VideoToGifConverter {
         durationMs: Long
     ): GifResult {
         if (!sourceFile.exists() || sourceFile.length() <= 0L) {
-            return GifResult.Failure("생성된 임시 GIF 파일이 비어있거나 존재하지 않습니다.")
+            return GifResult.Failure(context.getString(R.string.viewer_gif_error_temp_empty))
         }
 
         val resolver = context.contentResolver
@@ -353,16 +362,16 @@ object VideoToGifConverter {
         var isSuccess = false
         try {
             uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?: return GifResult.Failure("MediaStore 행 생성에 실패했습니다.")
+                ?: return GifResult.Failure(context.getString(R.string.viewer_gif_error_mediastore_insert))
 
             val outputStream = resolver.openOutputStream(uri)
-                ?: return GifResult.Failure("MediaStore 출력 스트림 열기에 실패했습니다.")
+                ?: return GifResult.Failure(context.getString(R.string.viewer_gif_error_mediastore_stream))
 
             outputStream.use { out ->
                 sourceFile.inputStream().use { input ->
                     val copied = input.copyTo(out)
                     if (copied <= 0L || copied != sourceFile.length()) {
-                        throw IOException("파일 복사 오류: 원본 크기(${sourceFile.length()})와 복사된 크기($copied) 불일치")
+                        throw IOException(context.getString(R.string.viewer_gif_error_copy_mismatch, sourceFile.length(), copied))
                     }
                 }
                 out.flush()
@@ -374,7 +383,7 @@ object VideoToGifConverter {
                 }
                 val rowsUpdated = resolver.update(uri, updateValues, null, null)
                 if (rowsUpdated <= 0) {
-                    return GifResult.Failure("MediaStore IS_PENDING=0 갱신에 실패했습니다.")
+                    return GifResult.Failure(context.getString(R.string.viewer_gif_error_mediastore_pending))
                 }
             } else {
                 val targetDir = File(
@@ -399,7 +408,13 @@ object VideoToGifConverter {
                 durationMs = durationMs
             )
         } catch (e: Exception) {
-            return GifResult.Failure("GIF 저장 실패: ${e.message ?: "알 수 없는 오류"}", e)
+            return GifResult.Failure(
+                context.getString(
+                    R.string.viewer_gif_error_save,
+                    e.message ?: context.getString(R.string.viewer_gif_error_unknown)
+                ),
+                e
+            )
         } finally {
             if (!isSuccess && uri != null) {
                 try {

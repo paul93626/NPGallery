@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings: common -->
+    <string name="settings_cd_back">Back</string>
+    <string name="settings_cd_collapse">Collapse</string>
+    <string name="settings_cd_expand">Expand</string>
+    <string name="settings_cd_selected">Selected</string>
+    <string name="settings_on">On</string>
+    <string name="settings_off">Off</string>
+    <string name="settings_done">Done</string>
+
+    <!-- Section headers -->
+    <string name="settings_section_general">General</string>
+    <string name="settings_section_general_subtitle">%1$s • Gallery background</string>
+    <string name="settings_section_folders">Folders</string>
+    <string name="settings_section_folders_subtitle">Refresh media library and hidden folders</string>
+    <string name="settings_section_display">Display</string>
+    <string name="settings_section_display_subtitle">Group by date (%1$s)</string>
+    <string name="settings_section_security">Security</string>
+    <string name="settings_section_trash">Recycle bin</string>
+    <string name="settings_section_trash_subtitle_on">On (kept %1$d days • %2$d items)</string>
+    <string name="settings_section_trash_subtitle_off">Off (deleted permanently right away)</string>
+    <string name="settings_section_slideshow">Slideshow</string>
+    <string name="settings_section_slideshow_subtitle">Advances every %1$d s</string>
+    <string name="settings_section_cache">Cache</string>
+    <string name="settings_section_cache_subtitle">Disk cache: %1$s</string>
+    <string name="settings_section_about">About this app</string>
+    <string name="settings_section_about_subtitle">NP Gallery v1.2.0 • Offline-only gallery</string>
+
+    <!-- 1. General -->
+    <string name="settings_general_palette_title">Theme palette</string>
+    <string name="settings_general_palette_desc">The selected palette applies instantly across the whole app, starting with the status bar.</string>
+    <string name="settings_general_cd_add_diy_palette">Add DIY palette</string>
+    <string name="settings_general_diy_palette_subtitle">DIY custom palette • Long-press to delete</string>
+    <string name="settings_general_app_background_title">In-app gallery background</string>
+    <string name="settings_general_app_background_desc">A popular QuickPic feature: set a custom photo to show behind the gallery main screen.</string>
+    <string name="settings_general_cd_background_preview">Background preview</string>
+    <string name="settings_general_overlay_alpha">Overlay transparency: %1$d%%</string>
+    <string name="settings_general_background_reset_toast">Background reset to default.</string>
+    <string name="settings_general_background_reset">Reset to default</string>
+    <string name="settings_general_default_background_active">Using the default background</string>
+    <string name="settings_general_default_background_hint">You can set any photo as the app background with the [Wallpaper] option in the photo viewer menu.</string>
+    <string name="settings_general_folder_alpha_title">Folder thumbnail transparency</string>
+    <string name="settings_general_folder_alpha_desc">Adjusts the transparency of folder thumbnails (grid cover photos) so the gallery background shows through. Lower is opaque (sharp), higher is transparent (background shows through).</string>
+    <string name="settings_general_transparency_value">Transparency: %1$d%%</string>
+    <string name="settings_general_transparency_min" formatted="false">0% (default • opaque)</string>
+    <string name="settings_general_transparency_max" formatted="false">80% (transparent • background visible)</string>
+
+    <!-- Theme palettes (ThemePalette) -->
+    <string name="settings_palette_classic_white_title">Classic White</string>
+    <string name="settings_palette_classic_white_subtitle">Clean, minimal pure white</string>
+    <string name="settings_palette_midnight_dark_title">Midnight Dark</string>
+    <string name="settings_palette_midnight_dark_subtitle">Calm, refined slate charcoal</string>
+    <string name="settings_palette_amoled_black_title">AMOLED Pure Black</string>
+    <string name="settings_palette_amoled_black_subtitle">Battery-saving true #000000 black</string>
+    <string name="settings_palette_forest_sage_title">Forest Sage</string>
+    <string name="settings_palette_forest_sage_subtitle">Relaxing, natural sage green</string>
+    <string name="settings_palette_ocean_cobalt_title">Ocean Cobalt</string>
+    <string name="settings_palette_ocean_cobalt_subtitle">Modern, deep, refreshing sapphire blue</string>
+    <string name="settings_palette_rose_sunset_title">Rose Sunset</string>
+    <string name="settings_palette_rose_sunset_subtitle">Bright, romantic rose pink &amp; coral</string>
+    <string name="settings_palette_modern_lavender_title">Modern Lavender</string>
+    <string name="settings_palette_modern_lavender_subtitle">Dreamy, trendy pastel violet</string>
+    <string name="settings_palette_warm_latte_title">Warm Latte &amp; Beige</string>
+    <string name="settings_palette_warm_latte_subtitle">Warm, cozy cappuccino &amp; cream beige</string>
+    <string name="settings_palette_titanium_slate_title">Titanium Slate</string>
+    <string name="settings_palette_titanium_slate_subtitle">Solid, urban metallic monotone gray</string>
+    <string name="settings_palette_sunshine_amber_title">Sunshine Amber</string>
+    <string name="settings_palette_sunshine_amber_subtitle">Lively, upbeat tangerine orange &amp; gold</string>
+
+    <!-- Theme palette picker dialog -->
+    <string name="settings_theme_picker_title">Choose theme palette</string>
+    <string name="settings_theme_picker_desc">Pick the theme that suits your mood and it applies across the app instantly.</string>
+
+    <!-- DIY palette -->
+    <string name="settings_diy_brightness">Light</string>
+    <string name="settings_diy_default_title">My theme</string>
+    <string name="settings_diy_fallback_title">DIY palette</string>
+    <string name="settings_diy_dialog_title">Create DIY palette</string>
+    <string name="settings_diy_palette_name">Palette name</string>
+    <string name="settings_diy_preview_desc">Preview: this is how the background and accent colors look.</string>
+    <string name="settings_diy_tab_primary">Primary</string>
+    <string name="settings_diy_tab_secondary">Secondary</string>
+    <string name="settings_diy_tab_background">Background</string>
+    <string name="settings_diy_hex_label">HEX color code (#RRGGBB)</string>
+    <string name="settings_diy_color_wheel_hint">🎨 Tap or drag the color wheel to pick a color</string>
+    <string name="settings_diy_presets">Suggested colors</string>
+    <string name="settings_diy_dark_base_title">Dark theme base</string>
+    <string name="settings_diy_dark_base_desc">Uses dark-theme text and surface colors</string>
+    <string name="settings_diy_add_palette">Add palette</string>
+
+    <!-- In-app photo picker -->
+    <string name="settings_picker_hidden_shown_toast">Hidden folders and photos are now shown.</string>
+    <string name="settings_picker_cd_back_to_folders">Back to folder list</string>
+    <string name="settings_picker_title_hidden">Choose from hidden folders</string>
+    <string name="settings_picker_title">Choose background photo</string>
+    <string name="settings_picker_all_photos">All photos</string>
+    <string name="settings_picker_unhidden_badge">Unhidden</string>
+    <string name="settings_picker_hidden_folder_count">%1$d hidden folders</string>
+    <string name="settings_picker_subtitle">Pick a folder or choose from all photos.</string>
+    <string name="settings_picker_select_from_count">Choose from %1$d photos</string>
+    <string name="settings_picker_hidden_concealed_toast">Hidden files are hidden again.</string>
+    <string name="settings_picker_cd_conceal_hidden">Hide hidden folders</string>
+    <string name="settings_picker_cd_show_hidden">Show hidden folders</string>
+    <string name="settings_picker_empty_gallery">No photos in the gallery.</string>
+    <string name="settings_picker_chip_folders">📁 Folders (%1$d)</string>
+    <string name="settings_picker_chip_hidden">🔒 Hidden (%1$d)</string>
+    <string name="settings_picker_chip_all_photos">🖼️ All photos (%1$d)</string>
+    <string name="settings_picker_hidden_empty">No photos in hidden folders.</string>
+    <string name="settings_picker_photo_count">%1$d photos</string>
+    <string name="settings_picker_chip_folder_list">📁 Folder list</string>
+    <string name="settings_picker_chip_all">All (%1$d)</string>
+    <string name="settings_picker_verified_toast">Verified. Hidden folders and photos are now shown.</string>
+    <string name="settings_picker_cd_hidden_folder">Hidden folder</string>
+    <string name="settings_picker_hidden_badge">Hidden</string>
+
+    <!-- 2. Folders -->
+    <string name="settings_folders_rescan_toast">Media library rescanned.</string>
+    <string name="settings_folders_refresh_title">Refresh entire media library</string>
+    <string name="settings_folders_refresh_desc">Instantly syncs photos/videos newly added to or deleted from the device.</string>
+    <string name="settings_folders_nomedia_title">Hidden folders (.nomedia)</string>
+    <string name="settings_folders_nomedia_desc">Long-press a folder in the gallery or explorer to hide or unhide it. Hidden folders can be viewed from the More (⋮) menu at the top right after password verification.</string>
+
+    <!-- 3. Display -->
+    <string name="settings_display_group_by_date_title">Group by date</string>
+    <string name="settings_display_group_by_date_desc">Groups all photos and albums under \'Today\', \'Yesterday\', and monthly headers.</string>
+    <string name="settings_display_duration_badge_title">Video duration badge</string>
+    <string name="settings_display_duration_badge_desc">Always shows the duration (e.g. 01:25) at the bottom right of video thumbnails.</string>
+
+    <!-- 4. Security -->
+    <string name="settings_security_pin_set">Hidden mode PIN set</string>
+    <string name="settings_security_pin_not_set">No PIN set</string>
+    <string name="settings_security_pin_set_desc">A PIN is required every time you turn on hidden mode in this app. Files themselves are not encrypted and may be visible in file managers or on a PC.</string>
+    <string name="settings_security_pin_not_set_desc">With a PIN set, this app asks for it before showing hidden photos. Files are not encrypted.</string>
+    <string name="settings_security_change_password">Change password</string>
+    <string name="settings_security_remove_password">Remove password</string>
+    <string name="settings_security_create_password">Create hidden mode password</string>
+
+    <!-- 5. Recycle bin -->
+    <string name="settings_trash_enable_title">Use recycle bin</string>
+    <string name="settings_trash_enable_desc">Deleted media is kept in the recycle bin instead of being erased from the device right away.</string>
+    <string name="settings_trash_retention_title">Retention period</string>
+    <string name="settings_trash_retention_desc">Items past the retention period are permanently deleted from the recycle bin automatically.</string>
+    <string name="settings_trash_retention_days">%1$d day(s)</string>
+    <string name="settings_trash_retention_days_recommended">%1$d days (recommended)</string>
+    <string name="settings_trash_current_items_title">Items in recycle bin</string>
+    <string name="settings_trash_current_items_desc">%1$d media items stored.</string>
+    <string name="settings_trash_empty">Empty</string>
+    <string name="settings_trash_open">Open recycle bin</string>
+    <string name="settings_trash_disabled_warning">※ When the recycle bin is off, deleted media is permanently removed from the device right after confirmation and cannot be recovered.</string>
+    <string name="settings_all_files_access_title">All files access (storage)</string>
+    <string name="settings_all_files_access_granted">Granted (moving/deleting folders and the recycle bin work smoothly)</string>
+    <string name="settings_all_files_access_required">Permission needed (tap to allow in Settings)</string>
+    <string name="settings_trash_empty_title">Empty recycle bin</string>
+    <string name="settings_trash_empty_confirm_count">Permanently delete the %1$d items in the recycle bin?\nThis cannot be undone.</string>
+    <string name="settings_trash_emptied_toast">Recycle bin emptied.</string>
+
+    <!-- Recycle bin dialog -->
+    <string name="settings_trash_dialog_retention_with_system">Items are permanently deleted after %1$d days (30 days for system recycle bin items). (%2$d items)</string>
+    <string name="settings_trash_dialog_retention">Items are permanently deleted after %1$d days. (%2$d items)</string>
+    <string name="settings_trash_dialog_empty_state">The recycle bin is empty.</string>
+    <string name="settings_trash_dialog_days_left">%1$dd left</string>
+    <string name="settings_trash_dialog_restored_toast">%1$d items restored.</string>
+    <string name="settings_trash_dialog_restore_selected">Restore (%1$d)</string>
+    <string name="settings_trash_dialog_delete_permanently">Delete forever</string>
+    <string name="settings_trash_dialog_restored_all_toast">All items restored.</string>
+    <string name="settings_trash_dialog_restore_all">Restore all</string>
+    <string name="settings_trash_dialog_empty_confirm">Permanently delete all items in the recycle bin?\nThis cannot be undone.</string>
+    <string name="settings_trash_dialog_delete_confirm_title">Confirm permanent deletion</string>
+    <string name="settings_trash_dialog_delete_confirm">Permanently delete the %1$d selected items?\nThis cannot be undone.</string>
+    <string name="settings_trash_dialog_deleted_toast">%1$d items permanently deleted.</string>
+
+    <!-- 6. Slideshow -->
+    <string name="settings_slideshow_interval_title">Photo interval</string>
+    <string name="settings_slideshow_interval_desc">How long each photo stays on screen before advancing during a slideshow in the media viewer.</string>
+    <string name="settings_slideshow_seconds">%1$d seconds</string>
+    <string name="settings_slideshow_seconds_recommended">%1$d seconds (recommended default)</string>
+
+    <!-- 6. Cache -->
+    <string name="settings_cache_cleared_toast">Cache cleared.</string>
+    <string name="settings_cache_usage_title">Disk cache usage</string>
+    <string name="settings_cache_usage_desc">Image/video thumbnail cache for fast loading.</string>
+    <string name="settings_cache_clear">Clear cache</string>
+
+    <!-- 7. About -->
+    <string name="settings_about_tagline">An ultra-light offline gallery in the spirit of QuickPic</string>
+    <string name="settings_about_body" formatted="false">• 100% privacy: a fully offline app with no internet (INTERNET) permission at all. Your photos and metadata are never sent to any external server.\n\n• Ultra-light &amp; fast: 64-bit native rendering (arm64-v8a) and memory caching let you browse thousands of large photos smoothly, without lag.\n\n• Powerful folder tree: full support for browsing the real file-system directory hierarchy (File Manager+ style).</string>
+
+    <!-- Password / biometrics -->
+    <string name="settings_biometric_prompt_title">Fingerprint authentication</string>
+    <string name="settings_biometric_prompt_subtitle">Touch the fingerprint sensor to unlock hidden mode.</string>
+    <string name="settings_biometric_prompt_use_pin">Enter PIN</string>
+    <string name="settings_biometric_error_generic">Fingerprint error</string>
+    <string name="settings_biometric_error_mismatch">Fingerprint not recognized. Please try again.</string>
+    <string name="settings_biometric_error_start">Couldn\'t start biometric authentication.</string>
+    <string name="settings_password_create_title">Set numeric PIN</string>
+    <string name="settings_password_create_desc">Set a numeric PIN that this app asks for before showing hidden files and folders.\nFiles themselves are not encrypted and may be visible in file managers or on a PC.</string>
+    <string name="settings_password_new_pin">New PIN</string>
+    <string name="settings_password_digits_only">Digits only</string>
+    <string name="settings_password_confirm_pin">Confirm PIN</string>
+    <string name="settings_password_error_enter_pin">Please enter a PIN.</string>
+    <string name="settings_password_error_mismatch">PINs don\'t match.</string>
+    <string name="settings_password_error_incorrect">Incorrect PIN.</string>
+    <string name="settings_password_create_confirm">Set password</string>
+    <string name="settings_password_verify_title">Hidden mode verification</string>
+    <string name="settings_password_verify_fingerprint">Verify with fingerprint</string>
+    <string name="settings_password_verify_or_pin">Or enter your PIN</string>
+    <string name="settings_password_verify_desc">Enter your PIN to show hidden files and folders.</string>
+    <string name="settings_password_pin">PIN</string>
+    <string name="settings_password_keypad">Numeric keypad</string>
+    <string name="settings_password_change_title">Change PIN</string>
+    <string name="settings_password_current_pin">Current PIN</string>
+    <string name="settings_password_confirm_new_pin">Confirm new PIN</string>
+    <string name="settings_password_error_current_mismatch">Current PIN is incorrect.</string>
+    <string name="settings_password_error_enter_new_pin">Please enter a new PIN.</string>
+    <string name="settings_password_error_new_mismatch">New PINs don\'t match.</string>
+    <string name="settings_password_change_confirm">Change</string>
+    <string name="settings_password_created_toast">Hidden mode password set.</string>
+    <string name="settings_password_changed_toast">Password changed successfully.</string>
+    <string name="settings_password_removed_toast">Hidden mode password removed.</string>
+</resources>

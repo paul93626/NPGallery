@@ -55,12 +55,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.np.gallery.R
 import com.np.gallery.data.TrashItem
 import com.np.gallery.ui.GalleryViewModel
 import java.io.File
@@ -113,21 +115,21 @@ fun TrashDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "휴지통",
+                            text = stringResource(R.string.settings_section_trash),
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                         )
                         Text(
                             text = if (trashItems.any { it.isSystem }) {
-                                "보관 기간 ${retentionDays}일(시스템 휴지통 항목은 30일) 후 자동 영구 삭제됩니다. (${trashItems.size}개 항목)"
+                                stringResource(R.string.settings_trash_dialog_retention_with_system, retentionDays, trashItems.size)
                             } else {
-                                "보관 기간 ${retentionDays}일 후 자동 영구 삭제됩니다. (${trashItems.size}개 항목)"
+                                stringResource(R.string.settings_trash_dialog_retention, retentionDays, trashItems.size)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = "닫기")
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close))
                     }
                 }
 
@@ -150,7 +152,7 @@ fun TrashDialog(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                "휴지통이 비어 있습니다.",
+                                stringResource(R.string.settings_trash_dialog_empty_state),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -202,7 +204,7 @@ fun TrashDialog(
                                     modifier = Modifier.align(Alignment.BottomStart)
                                 ) {
                                     Text(
-                                        text = "${daysRemaining}일 남음",
+                                        text = stringResource(R.string.settings_trash_dialog_days_left, daysRemaining),
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                         color = Color.White,
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
@@ -248,13 +250,13 @@ fun TrashDialog(
                                     val toRestore = selectedTrash.toList()
                                     vm.restoreTrashItems(toRestore)
                                     selectedTrash.clear()
-                                    Toast.makeText(context, "${toRestore.size}개의 항목이 복원되었습니다.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.settings_trash_dialog_restored_toast, toRestore.size), Toast.LENGTH_SHORT).show()
                                 },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("선택 복원 (${selectedTrash.size})")
+                                Text(stringResource(R.string.settings_trash_dialog_restore_selected, selectedTrash.size))
                             }
 
                             OutlinedButton(
@@ -264,7 +266,7 @@ fun TrashDialog(
                             ) {
                                 Icon(Icons.Filled.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("영구 삭제")
+                                Text(stringResource(R.string.settings_trash_dialog_delete_permanently))
                             }
                         }
                     } else {
@@ -279,19 +281,19 @@ fun TrashDialog(
                             ) {
                                 Icon(Icons.Filled.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("휴지통 비우기")
+                                Text(stringResource(R.string.settings_trash_empty_title))
                             }
 
                             FilledTonalButton(
                                 onClick = {
                                     val all = trashItems.toList()
                                     vm.restoreTrashItems(all)
-                                    Toast.makeText(context, "모든 항목이 복원되었습니다.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.settings_trash_dialog_restored_all_toast), Toast.LENGTH_SHORT).show()
                                 }
                             ) {
                                 Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("모두 복원")
+                                Text(stringResource(R.string.settings_trash_dialog_restore_all))
                             }
                         }
                     }
@@ -301,7 +303,7 @@ fun TrashDialog(
                         horizontalArrangement = Arrangement.End
                     ) {
                         OutlinedButton(onClick = onDismiss) {
-                            Text("닫기")
+                            Text(stringResource(R.string.close))
                         }
                     }
                 }
@@ -313,22 +315,22 @@ fun TrashDialog(
     if (showEmptyConfirm) {
         AlertDialog(
             onDismissRequest = { showEmptyConfirm = false },
-            title = { Text("휴지통 비우기", fontWeight = FontWeight.Bold) },
-            text = { Text("휴지통의 모든 항목을 영구적으로 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.") },
+            title = { Text(stringResource(R.string.settings_trash_empty_title), fontWeight = FontWeight.Bold) },
+            text = { Text(stringResource(R.string.settings_trash_dialog_empty_confirm)) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         showEmptyConfirm = false
                         vm.emptyTrash()
-                        Toast.makeText(context, "휴지통을 모두 비웠습니다.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.settings_trash_emptied_toast), Toast.LENGTH_SHORT).show()
                     }
                 ) {
-                    Text("비우기", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.settings_trash_empty), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showEmptyConfirm = false }) {
-                    Text("취소")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
@@ -338,8 +340,8 @@ fun TrashDialog(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("영구 삭제 확인", fontWeight = FontWeight.Bold) },
-            text = { Text("선택한 ${selectedTrash.size}개의 항목을 영구적으로 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.") },
+            title = { Text(stringResource(R.string.settings_trash_dialog_delete_confirm_title), fontWeight = FontWeight.Bold) },
+            text = { Text(stringResource(R.string.settings_trash_dialog_delete_confirm, selectedTrash.size)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -347,15 +349,15 @@ fun TrashDialog(
                         val toDelete = selectedTrash.toList()
                         vm.deleteTrashItemsPermanently(toDelete)
                         selectedTrash.clear()
-                        Toast.makeText(context, "${toDelete.size}개 항목이 영구 삭제되었습니다.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.settings_trash_dialog_deleted_toast, toDelete.size), Toast.LENGTH_SHORT).show()
                     }
                 ) {
-                    Text("영구 삭제", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.settings_trash_dialog_delete_permanently), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("취소")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )

@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -236,10 +237,10 @@ fun GalleryApp(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { vm.dismissAllFilesAccessRequest() },
             title = {
-                Text("'모든 파일 접근' 권한 필요", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text(stringResource(R.string.core_all_files_access_title), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             },
             text = {
-                Text("'$featureNeedingAllFiles' 기능은 파일과 폴더를 직접 옮기거나 수정하기 때문에 '모든 파일에 대한 접근' 권한이 필요합니다.\n\n사진 보기·공유·삭제·휴지통은 이 권한 없이도 사용할 수 있습니다.\n\n설정 화면에서 NP Gallery를 '허용'으로 켠 뒤 다시 시도해 주세요.")
+                Text(stringResource(R.string.core_all_files_access_message, featureNeedingAllFiles))
             },
             confirmButton = {
                 androidx.compose.material3.TextButton(
@@ -258,12 +259,12 @@ fun GalleryApp(
                         }
                     }
                 ) {
-                    Text("설정으로 이동", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text(stringResource(R.string.core_go_to_settings), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 }
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(onClick = { vm.dismissAllFilesAccessRequest() }) {
-                    Text("나중에")
+                    Text(stringResource(R.string.core_later))
                 }
             }
         )

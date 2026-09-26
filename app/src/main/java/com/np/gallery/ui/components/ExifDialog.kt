@@ -37,10 +37,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.np.gallery.R
 import com.np.gallery.model.MediaDetails
 
 @Composable
@@ -87,7 +89,7 @@ fun ExifDialog(
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "상세 정보 (Exif)",
+                        text = stringResource(R.string.viewer_exif_title),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -103,7 +105,7 @@ fun ExifDialog(
                 ) {
                     // 섹션 1: 파일 정보
                     Text(
-                        text = "기본 정보",
+                        text = stringResource(R.string.viewer_exif_basic),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
@@ -111,37 +113,37 @@ fun ExifDialog(
 
                     ExifInfoRow(
                         icon = Icons.Default.Description,
-                        label = "파일명",
+                        label = stringResource(R.string.viewer_exif_file_name),
                         value = details.displayName
                     )
 
                     ExifInfoRow(
                         icon = Icons.Default.Folder,
-                        label = "경로",
+                        label = stringResource(R.string.viewer_exif_path),
                         value = details.path
                     )
 
                     ExifInfoRow(
                         icon = Icons.Default.CalendarToday,
-                        label = "촬영 일자",
+                        label = stringResource(R.string.viewer_exif_date_taken),
                         value = details.formattedDate
                     )
 
                     ExifInfoRow(
                         icon = Icons.Default.Image,
-                        label = "해상도",
+                        label = stringResource(R.string.viewer_exif_resolution),
                         value = details.resolution
                     )
 
                     ExifInfoRow(
                         icon = Icons.Default.ViewInAr,
-                        label = "파일 크기",
+                        label = stringResource(R.string.viewer_exif_file_size),
                         value = details.formattedSize
                     )
 
                     ExifInfoRow(
                         icon = Icons.Default.Description,
-                        label = "파일 형식",
+                        label = stringResource(R.string.viewer_exif_file_type),
                         value = details.mimeType
                     )
 
@@ -160,7 +162,7 @@ fun ExifDialog(
                         )
 
                         Text(
-                            text = "카메라 & 촬영 메타데이터",
+                            text = stringResource(R.string.viewer_exif_camera_section),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold
@@ -172,7 +174,7 @@ fun ExifDialog(
                         if (deviceText.isNotBlank()) {
                             ExifInfoRow(
                                 icon = Icons.Default.CameraAlt,
-                                label = "기종",
+                                label = stringResource(R.string.viewer_exif_device),
                                 value = deviceText
                             )
                         }
@@ -181,7 +183,7 @@ fun ExifDialog(
                         if (aperture != null) {
                             ExifInfoRow(
                                 icon = Icons.Default.ShutterSpeed,
-                                label = "조리개",
+                                label = stringResource(R.string.viewer_exif_aperture),
                                 value = aperture
                             )
                         }
@@ -190,7 +192,7 @@ fun ExifDialog(
                         if (shutter != null) {
                             ExifInfoRow(
                                 icon = Icons.Default.ShutterSpeed,
-                                label = "셔터 스피드",
+                                label = stringResource(R.string.viewer_exif_shutter),
                                 value = shutter
                             )
                         }
@@ -199,7 +201,7 @@ fun ExifDialog(
                         if (isoVal != null) {
                             ExifInfoRow(
                                 icon = Icons.Default.Iso,
-                                label = "ISO 감도",
+                                label = stringResource(R.string.viewer_exif_iso),
                                 value = isoVal
                             )
                         }
@@ -208,7 +210,7 @@ fun ExifDialog(
                         if (focal != null) {
                             ExifInfoRow(
                                 icon = Icons.Default.Straighten,
-                                label = "초점 거리",
+                                label = stringResource(R.string.viewer_exif_focal),
                                 value = focal
                             )
                         }
@@ -224,7 +226,7 @@ fun ExifDialog(
                 ) {
                     TextButton(onClick = onDismissRequest) {
                         Text(
-                            text = "닫기",
+                            text = stringResource(R.string.close),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                         )
                     }

@@ -25,7 +25,7 @@ class VideoToGifConverterTest {
         val result = VideoToGifConverter.clampOptions(options, videoDurationMs = 10000L)
 
         assertTrue("유효한 옵션은 isValid가 true여야 함", result.isValid)
-        assertNull("정상 처리 시 에러 메시지는 null이어야 함", result.errorMessage)
+        assertNull("정상 처리 시 에러 메시지는 null이어야 함", result.errorMessageRes)
         assertEquals(1000L, result.options.startMs)
         assertEquals(3000L, result.options.durationMs)
         assertEquals(15, result.options.fps)
@@ -39,11 +39,11 @@ class VideoToGifConverterTest {
 
         val zeroDurationResult = VideoToGifConverter.clampOptions(options, videoDurationMs = 0L)
         assertFalse("동영상 길이가 0이면 isValid가 false여야 함", zeroDurationResult.isValid)
-        assertNotNull("에러 메시지가 존재해야 함", zeroDurationResult.errorMessage)
+        assertNotNull("에러 메시지가 존재해야 함", zeroDurationResult.errorMessageRes)
 
         val negativeDurationResult = VideoToGifConverter.clampOptions(options, videoDurationMs = -500L)
         assertFalse("동영상 길이가 음수이면 isValid가 false여야 함", negativeDurationResult.isValid)
-        assertNotNull("에러 메시지가 존재해야 함", negativeDurationResult.errorMessage)
+        assertNotNull("에러 메시지가 존재해야 함", negativeDurationResult.errorMessageRes)
     }
 
     @Test

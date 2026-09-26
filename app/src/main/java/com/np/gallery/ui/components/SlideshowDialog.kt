@@ -29,9 +29,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.np.gallery.R
 
 @Composable
 fun SlideshowDialog(
@@ -44,11 +46,11 @@ fun SlideshowDialog(
     var repeat by remember { mutableStateOf(initialRepeat) }
 
     val intervalOptions = listOf(
-        1 to "1초 (매우 빠름)",
-        2 to "2초 (빠름)",
-        3 to "3초 (보통)",
-        5 to "5초 (여유로움)",
-        10 to "10초 (천천히)"
+        1 to R.string.viewer_slideshow_interval_1,
+        2 to R.string.viewer_slideshow_interval_2,
+        3 to R.string.viewer_slideshow_interval_3,
+        5 to R.string.viewer_slideshow_interval_5,
+        10 to R.string.viewer_slideshow_interval_10
     )
 
     AlertDialog(
@@ -62,7 +64,7 @@ fun SlideshowDialog(
         },
         title = {
             Text(
-                text = "슬라이드쇼 설정",
+                text = stringResource(R.string.viewer_slideshow_settings),
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
             )
         },
@@ -71,7 +73,7 @@ fun SlideshowDialog(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "화면 전환 간격",
+                    text = stringResource(R.string.viewer_slideshow_interval),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
@@ -83,7 +85,7 @@ fun SlideshowDialog(
                         .fillMaxWidth()
                         .selectableGroup()
                 ) {
-                    intervalOptions.forEach { (seconds, label) ->
+                    intervalOptions.forEach { (seconds, labelRes) ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -101,7 +103,7 @@ fun SlideshowDialog(
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = label,
+                                text = stringResource(labelRes),
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }
@@ -127,7 +129,7 @@ fun SlideshowDialog(
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "끝까지 도달하면 처음부터 반복",
+                        text = stringResource(R.string.viewer_slideshow_repeat),
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -140,12 +142,12 @@ fun SlideshowDialog(
                 },
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("시작")
+                Text(stringResource(R.string.viewer_slideshow_start_button))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("취소")
+                Text(stringResource(R.string.cancel))
             }
         },
         shape = RoundedCornerShape(20.dp)

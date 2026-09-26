@@ -31,8 +31,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.np.gallery.R
 import com.np.gallery.ui.GalleryViewModel
 
 /**
@@ -60,15 +62,15 @@ internal fun SecuritySection(
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = if (hasHiddenPassword) "숨김 모드 PIN 설정됨" else "PIN 미설정",
+                text = stringResource(if (hasHiddenPassword) R.string.settings_security_pin_set else R.string.settings_security_pin_not_set),
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                 color = if (hasHiddenPassword) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = if (hasHiddenPassword)
-                    "이 앱에서 숨김 모드를 켤 때마다 PIN 인증이 필요합니다. 파일 자체는 암호화되지 않아 파일 관리자·PC에서는 보일 수 있습니다."
+                    stringResource(R.string.settings_security_pin_set_desc)
                 else
-                    "PIN을 설정하면 이 앱에서 숨김 사진을 표시할 때 PIN을 묻습니다. 파일을 암호화하지는 않습니다.",
+                    stringResource(R.string.settings_security_pin_not_set_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -86,7 +88,7 @@ internal fun SecuritySection(
                 onClick = { onShowChangePasswordDialog() },
                 modifier = Modifier.weight(1f)
             ) {
-                Text("비밀번호 변경")
+                Text(stringResource(R.string.settings_security_change_password))
             }
             OutlinedButton(
                 onClick = { onShowRemovePasswordDialog() },
@@ -95,7 +97,7 @@ internal fun SecuritySection(
                 ),
                 modifier = Modifier.weight(1f)
             ) {
-                Text("비밀번호 해제")
+                Text(stringResource(R.string.settings_security_remove_password))
             }
         }
     } else {
@@ -105,7 +107,7 @@ internal fun SecuritySection(
         ) {
             Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("숨김 모드 비밀번호 생성")
+            Text(stringResource(R.string.settings_security_create_password))
         }
     }
 }
@@ -133,11 +135,11 @@ internal fun TrashSection(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                "휴지통 사용",
+                stringResource(R.string.settings_trash_enable_title),
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
             )
             Text(
-                "미디어 삭제 시 기기에서 바로 지우지 않고 휴지통에 보관합니다.",
+                stringResource(R.string.settings_trash_enable_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -152,22 +154,22 @@ internal fun TrashSection(
         HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
 
         Text(
-            text = "휴지통 보관 기간",
+            text = stringResource(R.string.settings_trash_retention_title),
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.primary
         )
         Text(
-            text = "보관 기간이 지난 항목은 휴지통에서 자동으로 영구 삭제됩니다.",
+            text = stringResource(R.string.settings_trash_retention_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
         )
 
         listOf(
-            1 to "1일",
-            3 to "3일",
-            7 to "7일 (권장)",
-            30 to "30일"
+            1 to stringResource(R.string.settings_trash_retention_days, 1),
+            3 to stringResource(R.string.settings_trash_retention_days, 3),
+            7 to stringResource(R.string.settings_trash_retention_days_recommended, 7),
+            30 to stringResource(R.string.settings_trash_retention_days, 30)
         ).forEach { (days, label) ->
             Row(
                 modifier = Modifier
@@ -197,11 +199,11 @@ internal fun TrashSection(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "현재 휴지통 항목",
+                    text = stringResource(R.string.settings_trash_current_items_title),
                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
                 )
                 Text(
-                    text = "${trashItems.size}개의 미디어가 보관 중입니다.",
+                    text = stringResource(R.string.settings_trash_current_items_desc, trashItems.size),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -214,19 +216,19 @@ internal fun TrashSection(
                             contentColor = MaterialTheme.colorScheme.error
                         )
                     ) {
-                        Text("비우기")
+                        Text(stringResource(R.string.settings_trash_empty))
                     }
                 }
                 FilledTonalButton(
                     onClick = { onShowTrashDialog() }
                 ) {
-                    Text("휴지통 열기")
+                    Text(stringResource(R.string.settings_trash_open))
                 }
             }
         }
         HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
         Text(
-            text = "※ 휴지통이 꺼져 있을 때는 미디어 삭제 시 확인 창을 거친 후 복구할 수 없이 기기에서 즉시 영구 삭제됩니다.",
+            text = stringResource(R.string.settings_trash_disabled_warning),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
         )
@@ -256,11 +258,11 @@ internal fun TrashSection(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "모든 파일 관리 권한 (저장소)",
+                    stringResource(R.string.settings_all_files_access_title),
                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 )
                 Text(
-                    if (isAllFilesGranted) "허용됨 (폴더 이동/삭제/휴지통 원활히 작동)" else "권한 필요 (탭하여 설정에서 허용)",
+                    stringResource(if (isAllFilesGranted) R.string.settings_all_files_access_granted else R.string.settings_all_files_access_required),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (isAllFilesGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                 )

@@ -1,17 +1,19 @@
 package com.np.gallery.ui.theme
 
+import androidx.annotation.StringRes
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import com.np.gallery.R
 
 /**
  * 최신 디자인 트렌드 기반 10종 테마 팔레트
  */
 enum class ThemePalette(
     val id: String,
-    val title: String,
-    val subtitle: String,
+    @StringRes val titleRes: Int,
+    @StringRes val subtitleRes: Int,
     val isLightOnly: Boolean = false,
     val isDarkOnly: Boolean = false,
     val previewPrimary: Color,
@@ -21,8 +23,8 @@ enum class ThemePalette(
     // 1. 클래식 화이트 (애플 / 미니멀 라이트)
     CLASSIC_WHITE(
         id = "classic_white",
-        title = "클래식 화이트",
-        subtitle = "깔끔하고 미니멀한 퓨어 화이트",
+        titleRes = R.string.settings_palette_classic_white_title,
+        subtitleRes = R.string.settings_palette_classic_white_subtitle,
         isLightOnly = true,
         previewPrimary = Color(0xFF2563EB),
         previewSecondary = Color(0xFF64748B),
@@ -32,8 +34,8 @@ enum class ThemePalette(
     // 2. 미드나잇 다크 (슬레이트 차콜)
     MIDNIGHT_DARK(
         id = "midnight_dark",
-        title = "미드나잇 다크",
-        subtitle = "차분하고 세련된 슬레이트 차콜",
+        titleRes = R.string.settings_palette_midnight_dark_title,
+        subtitleRes = R.string.settings_palette_midnight_dark_subtitle,
         isDarkOnly = true,
         previewPrimary = Color(0xFF60A5FA),
         previewSecondary = Color(0xFF94A3B8),
@@ -43,8 +45,8 @@ enum class ThemePalette(
     // 3. AMOLED 퓨어 블랙 (OLED #000000 리얼 블랙)
     AMOLED_BLACK(
         id = "amoled_black",
-        title = "AMOLED 퓨어 블랙",
-        subtitle = "배터리 절감 완벽한 #000000 칠흑 블랙",
+        titleRes = R.string.settings_palette_amoled_black_title,
+        subtitleRes = R.string.settings_palette_amoled_black_subtitle,
         isDarkOnly = true,
         previewPrimary = Color(0xFFADCE60),
         previewSecondary = Color(0xFFC8F079),
@@ -54,8 +56,8 @@ enum class ThemePalette(
     // 4. 포레스트 세이지 (앱 시그니처 내추럴 그린)
     FOREST_SAGE(
         id = "forest_sage",
-        title = "포레스트 세이지",
-        subtitle = "자연을 담은 편안한 내추럴 세이지 그린",
+        titleRes = R.string.settings_palette_forest_sage_title,
+        subtitleRes = R.string.settings_palette_forest_sage_subtitle,
         previewPrimary = Color(0xFF76B900),
         previewSecondary = Color(0xFF436B00),
         previewBackground = Color(0xFFF9FAEF)
@@ -64,8 +66,8 @@ enum class ThemePalette(
     // 5. 오션 코발트 (모던 테크 블루)
     OCEAN_COBALT(
         id = "ocean_cobalt",
-        title = "오션 코발트",
-        subtitle = "모던하고 깊이 있는 청량한 사파이어 블루",
+        titleRes = R.string.settings_palette_ocean_cobalt_title,
+        subtitleRes = R.string.settings_palette_ocean_cobalt_subtitle,
         previewPrimary = Color(0xFF2563EB),
         previewSecondary = Color(0xFF38BDF8),
         previewBackground = Color(0xFFF0F7FF)
@@ -74,8 +76,8 @@ enum class ThemePalette(
     // 6. 로즈 선셋 (코랄 & 로즈 핑크)
     ROSE_SUNSET(
         id = "rose_sunset",
-        title = "로즈 선셋",
-        subtitle = "화사하고 감성적인 로즈 핑크 & 코랄",
+        titleRes = R.string.settings_palette_rose_sunset_title,
+        subtitleRes = R.string.settings_palette_rose_sunset_subtitle,
         previewPrimary = Color(0xFFE11D48),
         previewSecondary = Color(0xFFFB7185),
         previewBackground = Color(0xFFFFF1F2)
@@ -84,8 +86,8 @@ enum class ThemePalette(
     // 7. 모던 라벤더 (트렌디 바이올렛)
     MODERN_LAVENDER(
         id = "modern_lavender",
-        title = "모던 라벤더",
-        subtitle = "몽환적이고 트렌디한 파스텔 바이올렛",
+        titleRes = R.string.settings_palette_modern_lavender_title,
+        subtitleRes = R.string.settings_palette_modern_lavender_subtitle,
         previewPrimary = Color(0xFF7C3AED),
         previewSecondary = Color(0xFFA78BFA),
         previewBackground = Color(0xFFF7F5FF)
@@ -94,8 +96,8 @@ enum class ThemePalette(
     // 8. 웜 라떼 & 베이지 (어시 웜 미니멀리즘)
     WARM_LATTE(
         id = "warm_latte",
-        title = "웜 라떼 & 베이지",
-        subtitle = "따뜻하고 아늑한 카푸치노 & 크림 베이지",
+        titleRes = R.string.settings_palette_warm_latte_title,
+        subtitleRes = R.string.settings_palette_warm_latte_subtitle,
         previewPrimary = Color(0xFF92400E),
         previewSecondary = Color(0xFFD97706),
         previewBackground = Color(0xFFFAF7F2)
@@ -104,8 +106,8 @@ enum class ThemePalette(
     // 9. 티타늄 슬레이트 (인더스트리얼 모노톤)
     TITANIUM_SLATE(
         id = "titanium_slate",
-        title = "티타늄 슬레이트",
-        subtitle = "견고하고 도시적인 메탈릭 모노톤 그레이",
+        titleRes = R.string.settings_palette_titanium_slate_title,
+        subtitleRes = R.string.settings_palette_titanium_slate_subtitle,
         previewPrimary = Color(0xFF475569),
         previewSecondary = Color(0xFF9CA3AF),
         previewBackground = Color(0xFFF8FAFC)
@@ -114,8 +116,8 @@ enum class ThemePalette(
     // 10. 선샤인 앰버 (비비드 탠저린 오렌지 & 골드)
     SUNSHINE_AMBER(
         id = "sunshine_amber",
-        title = "선샤인 앰버",
-        subtitle = "활기차고 경쾌한 탠저린 오렌지 & 골드",
+        titleRes = R.string.settings_palette_sunshine_amber_title,
+        subtitleRes = R.string.settings_palette_sunshine_amber_subtitle,
         previewPrimary = Color(0xFFEA580C),
         previewSecondary = Color(0xFFF59E0B),
         previewBackground = Color(0xFFFFFBF5)
