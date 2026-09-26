@@ -1,7 +1,6 @@
 package com.np.gallery.ui.screens
 
 import android.os.Environment
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,7 +41,6 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material3.Card
@@ -61,7 +59,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +86,8 @@ import com.np.gallery.model.FolderNode
 import com.np.gallery.model.MediaItem
 import com.np.gallery.ui.GalleryViewModel
 import com.np.gallery.ui.components.AutoResizeText
+import com.np.gallery.ui.components.MediaThumbnailCell
+import com.np.gallery.ui.components.VideoBadgeStyle
 import com.np.gallery.ui.components.bounceClickable
 import com.np.gallery.ui.components.bounceCombinedClickable
 import java.io.File
@@ -976,8 +975,8 @@ private fun FolderCard(
     }
 }
 
-// 미디어 카드 (롱클릭 다중 선택 및 체크마크 오버레이 지원)
-@OptIn(ExperimentalFoundationApi::class)
+// 미디어 카드 (롱클릭 다중 선택 및 체크마크 오버레이 지원) — 공용 MediaThumbnailCell의 탐색기 모양
+// 탐색기 모양: 8dp 모서리, 선택 테두리 2.5dp, 카드 기본 elevation, 배지는 선택 오버레이 위, 햅틱은 호출부가 처리
 @Composable
 private fun ExplorerMediaCard(
     item: MediaItem,
@@ -986,145 +985,18 @@ private fun ExplorerMediaCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit = {}
 ) {
-    Card(
-        shape = RoundedCornerShape(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(8.dp))
-            .then(
-                if (isSelected) {
-                    Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
-                } else Modifier
-            )
-            .bounceCombinedClickable(
-                scaleDown = 0.92f,
-                onClick = onClick,
-                onLongClick = onLongClick
-            )
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            val context = LocalContext.current
-            val isAnimated by produceState(
-                initialValue = com.np.gallery.util.AnimatedImageHelper.isFastAnimated(
-                    mimeType = item.mimeType,
-                    displayName = item.displayName,
-                    fullPath = item.fullPath,
-                    uri = item.uri
-                ),
-                key1 = item.id
-            ) {
-                if (!value) {
-                    val isWebp = item.mimeType?.contains("webp", ignoreCase = true) == true ||
-                            item.displayName.endsWith(".webp", ignoreCase = true) ||
-                            item.fullPath.endsWith(".webp", ignoreCase = true)
-                    if (isWebp) {
-                        value = com.np.gallery.util.AnimatedImageHelper.isAnimatedAsync(
-                            context = context,
-                            uri = item.uri,
-                            mimeType = item.mimeType,
-                            displayName = item.displayName,
-                            fullPath = item.fullPath
-                        )
-                    }
-                }
-            }
-            val thumbRequest = remember(item.uri, isAnimated) {
-                ImageRequest.Builder(context)
-                    .data(item.uri)
-                    .apply {
-                        if (isAnimated) {
-                            repeatCount(-1)
-                        } else {
-                            setParameter("is_thumbnail", true)
-                            // 타입을 넘겨 fetcher가 썸네일마다 contentResolver.getType() IPC를 하지 않게 함
-                            setParameter(com.np.gallery.data.ThumbnailParams.MIME_TYPE, item.mimeType)
-                            setParameter(com.np.gallery.data.ThumbnailParams.IS_VIDEO, item.isVideo)
-                            setParameter(com.np.gallery.data.ThumbnailParams.VERSION, com.np.gallery.data.ThumbnailParams.versionOf(item))
-                        }
-                    }
-                    .crossfade(true)
-                    .build()
-            }
-            AsyncImage(
-                model = thumbRequest,
-                contentDescription = item.displayName,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-
-            // 다중 선택 모드 체크박스 오버레이
-            if (inSelectionMode) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                            else androidx.compose.ui.graphics.Color.Transparent
-                        )
-                )
-
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                ) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = isSelected,
-                        enter = androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium)) + androidx.compose.animation.fadeIn(),
-                        exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut()
-                    ) {
-                        Icon(
-                            Icons.Filled.CheckCircle,
-                            contentDescription = "선택됨",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .size(22.dp)
-                                .background(androidx.compose.ui.graphics.Color.White, CircleShape)
-                        )
-                    }
-                    if (!isSelected) {
-                        Box(
-                            modifier = Modifier
-                                .size(20.dp)
-                                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f), CircleShape)
-                                .border(1.5.dp, androidx.compose.ui.graphics.Color.White, CircleShape)
-                        )
-                    }
-                }
-            }
-
-            // 비디오 표시 및 재생 시간 배지
-            if (item.isVideo) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
-                    shape = RoundedCornerShape(4.dp),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(12.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        if (item.duration > 0) {
-                            val totalSec = item.duration / 1000
-                            val min = totalSec / 60
-                            val sec = totalSec % 60
-                            Text(
-                                text = "%02d:%02d".format(min, sec),
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
+    MediaThumbnailCell(
+        item = item,
+        isSelected = isSelected,
+        inSelectionMode = inSelectionMode,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 8.dp,
+        selectedBorderWidth = 2.5.dp,
+        elevation = CardDefaults.cardElevation(),
+        hapticOnLongClick = false,
+        videoBadgeStyle = VideoBadgeStyle.SurfaceChip,
+        videoBadgeAboveSelection = true
+    )
 }

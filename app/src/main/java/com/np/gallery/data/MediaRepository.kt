@@ -3,7 +3,6 @@ package com.np.gallery.data
 import android.content.ContentUris
 import android.content.Context
 import android.content.IntentSender
-import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -12,24 +11,13 @@ import java.io.File
 import androidx.exifinterface.media.ExifInterface
 import com.np.gallery.model.Album
 import com.np.gallery.model.BatchOperationResult
-import com.np.gallery.model.CopyResult
 import com.np.gallery.model.ExifHelper
-import com.np.gallery.model.ItemOpStatus
-import com.np.gallery.model.ItemOperationResult
 import com.np.gallery.model.MediaConstants
 import com.np.gallery.model.MediaDetails
 import com.np.gallery.model.MediaItem
-import com.np.gallery.model.MoveResult
 import com.np.gallery.model.SortOrder
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import java.io.FileOutputStream
-import java.security.MessageDigest
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.coroutines.resume
 
 // MediaStore 미디어(이미지/비디오) 조회/삭제 및 메타데이터, 즐겨찾기 담당
 class MediaRepository(context: Context) {
@@ -43,6 +31,11 @@ class MediaRepository(context: Context) {
     internal var mediaScanner: (suspend (List<String>) -> Map<String, Uri?>)? = null
     internal var fileDeleteOverride: ((File) -> Boolean)? = null
     internal var folderRenameOverride: ((File, File) -> Boolean)? = null
+
+    // 분리된 협력 객체: MediaStore 스캔/정리, 실제 파일시스템 폴더 탐색, 파일 작업(이동/복사/이름 변경/숨김)
+    private val mediaStore = MediaStoreSync(appContext) { mediaScanner }
+    private val physicalFolders = PhysicalFolderBrowser(::getStorageRoot, ::isFolderHidden, ::getCustomFolderCover)
+    private val fileOps = MediaFileOperations(this, appContext, mediaStore)
 
     fun getPendingScanPaths(): Set<String> {
         return try {
@@ -99,7 +92,7 @@ class MediaRepository(context: Context) {
             }
             val tries = (pendingScanRetryCounts[path] ?: 0) + 1
             pendingScanRetryCounts[path] = tries
-            val uri = scanFileAwait(file.absolutePath)
+            val uri = mediaStore.scanFileAwait(file.absolutePath)
             if (uri != null) {
                 removePendingScanPath(path)
                 resolved++
@@ -445,41 +438,6 @@ class MediaRepository(context: Context) {
         }
     }
 
-    // 디렉토리 -> 미디어 목록 / 미디어를 품은 모든 조상 디렉토리 인덱스.
-    // 탐색기가 폴더를 열 때마다 전체 목록(수천 건)을 다시 훑지 않도록 같은 items 인스턴스면 재사용한다.
-    private class FolderIndex(
-        val mediaByDir: Map<String, List<MediaItem>>,
-        val dirsWithMedia: Set<String>
-    )
-
-    @Volatile
-    private var folderIndexCache: Pair<List<MediaItem>, FolderIndex>? = null
-
-    private fun folderIndexFor(items: List<MediaItem>): FolderIndex {
-        folderIndexCache?.let { (source, index) -> if (source === items) return index }
-        val rootPath = getStorageRoot().absolutePath
-        val mediaByDir = HashMap<String, MutableList<MediaItem>>(128)
-        val dirsWithMedia = HashSet<String>(256)
-        for (item in items) {
-            val fp = item.fullPath
-            val slash = fp.lastIndexOf('/')
-            if (slash <= 0) continue
-            val dirPath = fp.substring(0, slash)
-            mediaByDir.getOrPut(dirPath) { mutableListOf() }.add(item)
-
-            var p = dirPath
-            while (p.length >= rootPath.length && p.startsWith(rootPath)) {
-                if (!dirsWithMedia.add(p)) break // 이미 등록된 조상이면 그 위도 등록돼 있음
-                val nextSlash = p.lastIndexOf('/')
-                if (nextSlash <= 0) break
-                p = p.substring(0, nextSlash)
-            }
-        }
-        val index = FolderIndex(mediaByDir, dirsWithMedia)
-        folderIndexCache = items to index
-        return index
-    }
-
     /**
      * 특정 부모 디렉토리의 하위 폴더 중 사진/동영상이 실제로 존재하는 폴더만 조회합니다.
      * 비어있는 폴더(Alarms, Documents 등)는 제외하여 사용자에게 의미 있는 폴더만 보여줍니다.
@@ -488,110 +446,7 @@ class MediaRepository(context: Context) {
         parentDir: File,
         showHidden: Boolean,
         items: List<MediaItem>
-    ): List<com.np.gallery.model.FolderNode> {
-        val root = getStorageRoot()
-        val rootPath = root.absolutePath
-        val files = parentDir.listFiles() ?: return emptyList()
-
-        val supportedImg = MediaConstants.SUPPORTED_IMAGE_EXTENSIONS
-        val supportedVid = MediaConstants.SUPPORTED_VIDEO_EXTENSIONS
-
-        // 1. 디렉토리 인덱스는 같은 items 목록이면 재사용 (호출마다 전체 목록을 다시 훑지 않음)
-        val index = folderIndexFor(items)
-        val mediaByDir = index.mediaByDir
-        val dirsWithMedia = index.dirsWithMedia
-
-        // 확장자를 먼저 보고, 미디어 확장자일 때만 stat(isFile) — FUSE에서 파일마다 stat하는 비용을 피함
-        fun hasMediaShallow(dir: File): Boolean {
-            val names = dir.list() ?: return false
-            for (name in names) {
-                val ext = name.substringAfterLast('.', "").lowercase()
-                if ((ext in supportedImg || ext in supportedVid) && File(dir, name).isFile) return true
-            }
-            return false
-        }
-
-        // 2. 디렉토리 필터링: 미디어가 내부에 존재하거나 직접 사진/동영상을 포함하는 폴더만 유지
-        val subDirs = files.filter { file ->
-            !file.name.equals("Android", ignoreCase = true) &&
-                !file.name.equals(".np_gallery_trash", ignoreCase = true) &&
-                file.isDirectory &&
-                (showHidden || !isFolderHidden(file.absolutePath)) &&
-                (file.absolutePath in dirsWithMedia || hasMediaShallow(file))
-        }.sortedBy { it.name.lowercase() }
-
-        val parentRelative = if (parentDir.absolutePath == rootPath) {
-            ""
-        } else {
-            parentDir.absolutePath.removePrefix("$rootPath/").trim('/')
-        }
-
-        val depth = if (parentRelative.isEmpty()) 0 else parentRelative.count { it == '/' } + 1
-
-        return subDirs.map { subDir ->
-            val isSubDirHidden = isFolderHidden(subDir.absolutePath)
-            val relPath = if (parentRelative.isEmpty()) subDir.name else "$parentRelative/${subDir.name}"
-            val mediaInDir = mediaByDir[subDir.absolutePath] ?: emptyList()
-
-            // 하위 폴더 중 미디어를 포함한 폴더만 카운트
-            val childFiles = subDir.listFiles { f ->
-                !f.name.equals("Android", ignoreCase = true) &&
-                    !f.name.equals(".np_gallery_trash", ignoreCase = true) &&
-                    f.isDirectory &&
-                    (showHidden || !isFolderHidden(f.absolutePath)) &&
-                    (f.absolutePath in dirsWithMedia || hasMediaShallow(f))
-            }
-            val hasChildDirs = childFiles?.isNotEmpty() == true
-            val childCount = childFiles?.size ?: 0
-
-            val visibleMediaInDir = if (isSubDirHidden) {
-                mediaInDir
-            } else {
-                mediaInDir.filter { !it.isHidden }
-            }
-
-            // 하위 디렉토리 커버 썸네일: childFiles에서 direct media를 mediaByDir에서 O(1) 조회
-            val childCover = if (visibleMediaInDir.isEmpty() && hasChildDirs) {
-                childFiles?.firstNotNullOfOrNull { child ->
-                    mediaByDir[child.absolutePath]?.firstOrNull { isSubDirHidden || !it.isHidden }?.uri
-                }
-            } else null
-
-            val effectiveMediaCount = if (visibleMediaInDir.isNotEmpty()) {
-                visibleMediaInDir.size
-            } else {
-                childFiles?.sumOf { mediaByDir[it.absolutePath]?.size ?: 0 } ?: 0
-            }
-
-            // 커버 썸네일:
-            // 1순위: subDir 직접 미디어 중 최신
-            // 2순위: 직하위 폴더 미디어 중 최신
-            // 3순위: 미디어스토어 미인덱싱 폴더인 경우 1단계 얕은 디스크 파일 스캔
-            val customCover = getCustomFolderCover(subDir.absolutePath) ?: getCustomFolderCover(relPath)
-            val finalCoverUri = customCover?.let { Uri.parse(it) } ?: (visibleMediaInDir.maxByOrNull { it.dateTaken }?.uri
-                ?: childCover
-                ?: if (effectiveMediaCount == 0 && subDir.absolutePath !in dirsWithMedia) {
-                    subDir.listFiles { f ->
-                        val ext = f.extension.lowercase()
-                        (ext in supportedImg || ext in supportedVid) &&
-                            (isSubDirHidden || !f.name.startsWith(".")) && f.isFile
-                    }?.maxByOrNull { it.lastModified() }?.let { Uri.fromFile(it) }
-                } else null)
-
-            com.np.gallery.model.FolderNode(
-                path = relPath,
-                name = subDir.name,
-                parentPath = parentRelative.ifEmpty { null },
-                absolutePath = subDir.absolutePath,
-                coverUri = finalCoverUri,
-                mediaCount = effectiveMediaCount,
-                depth = depth,
-                hasSubFolders = hasChildDirs,
-                subFolderCount = childCount,
-                subFolders = emptyList()
-            )
-        }
-    }
+    ): List<com.np.gallery.model.FolderNode> = physicalFolders.getPhysicalSubFolders(parentDir, showHidden, items)
 
     /**
      * 펼쳐진 트리 경로 목록(expandedPaths)에 따라 계층적으로 평탄화된 트리 노드 리스트를 생성합니다.
@@ -600,27 +455,7 @@ class MediaRepository(context: Context) {
         items: List<MediaItem>,
         showHidden: Boolean,
         expandedPaths: Set<String>
-    ): List<com.np.gallery.model.FolderNode> {
-        val root = getStorageRoot()
-        val result = mutableListOf<com.np.gallery.model.FolderNode>()
-
-        fun traverse(dir: File, currentDepth: Int) {
-            val subNodes = getPhysicalSubFolders(dir, showHidden, items)
-            for (node in subNodes) {
-                val isExpanded = node.path in expandedPaths
-                result.add(node.copy(depth = currentDepth, subFolders = emptyList()))
-                if (isExpanded && node.hasSubFolders) {
-                    val childDir = File(node.absolutePath)
-                    if (childDir.exists() && childDir.isDirectory) {
-                        traverse(childDir, currentDepth + 1)
-                    }
-                }
-            }
-        }
-
-        traverse(root, 0)
-        return result
-    }
+    ): List<com.np.gallery.model.FolderNode> = physicalFolders.buildFlattenedTree(items, showHidden, expandedPaths)
 
     /**
      * 특정 물리 디렉토리 안의 사진 및 동영상 목록을 반환합니다.
@@ -631,48 +466,7 @@ class MediaRepository(context: Context) {
         dir: File,
         items: List<MediaItem>,
         showHidden: Boolean = false
-    ): List<MediaItem> {
-        if (!dir.exists() || !dir.isDirectory) return emptyList()
-        val targetPath = dir.absolutePath
-        val isDirHidden = isFolderHidden(targetPath)
-
-        val files = dir.listFiles() ?: return emptyList()
-        val supportedImg = MediaConstants.SUPPORTED_IMAGE_EXTENSIONS
-        val supportedVid = MediaConstants.SUPPORTED_VIDEO_EXTENSIONS
-
-        val mediaFiles = files.filter { file ->
-            val ext = file.extension.lowercase()
-            (ext in supportedImg || ext in supportedVid) &&
-                (showHidden || isDirHidden || !file.name.startsWith(".")) && file.isFile
-        }
-
-        if (mediaFiles.isEmpty()) return emptyList()
-
-        val indexedByPath = (folderIndexFor(items).mediaByDir[targetPath] ?: emptyList()).associateBy { it.fullPath }
-
-        return mediaFiles.map { file ->
-            indexedByPath[file.absolutePath] ?: run {
-                val ext = file.extension.lowercase()
-                val isVid = ext in supportedVid
-                MediaItem(
-                    id = com.np.gallery.model.syntheticMediaId(file.absolutePath),
-                    uri = Uri.fromFile(file),
-                    displayName = file.name,
-                    dateTaken = file.lastModified(),
-                    dateModified = file.lastModified() / 1000,
-                    width = 0,
-                    height = 0,
-                    size = file.length(),
-                    bucketName = dir.name,
-                    mimeType = if (isVid) "video/$ext" else "image/$ext",
-                    isVideo = isVid,
-                    orientation = 0,
-                    fullPath = file.absolutePath,
-                    relativePath = dir.name
-                )
-            }
-        }.sortedByDescending { it.dateTaken }
-    }
+    ): List<MediaItem> = physicalFolders.getMediaInPhysicalDir(dir, items, showHidden)
 
     // =============================================================================================
     // 3. Exif 메타데이터 추출
@@ -1011,59 +805,10 @@ class MediaRepository(context: Context) {
         return results
     }
 
-    fun hideFolder(folderPath: String): Boolean {
-        if (folderPath.isBlank()) return false
-        return try {
-            val dir = java.io.File(folderPath)
-            if (!dir.exists()) dir.mkdirs()
-            val nomedia = java.io.File(dir, ".nomedia")
-            if (!nomedia.exists()) {
-                nomedia.createNewFile()
-            }
-            val cur = getHiddenFolders().toMutableSet()
-            cur.add(dir.absolutePath)
-            saveHiddenFolders(cur)
-            clearFolderHiddenCache()
+    fun hideFolder(folderPath: String): Boolean = fileOps.hideFolder(folderPath)
 
-            android.media.MediaScannerConnection.scanFile(
-                appContext,
-                arrayOf(nomedia.absolutePath, dir.absolutePath),
-                null,
-                null
-            )
-            true
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
-        }
-    }
+    fun unhideFolder(folderPath: String): Boolean = fileOps.unhideFolder(folderPath)
 
-    fun unhideFolder(folderPath: String): Boolean {
-        if (folderPath.isBlank()) return false
-        return try {
-            val dir = java.io.File(folderPath)
-            val nomedia = java.io.File(dir, ".nomedia")
-            if (nomedia.exists()) {
-                nomedia.delete()
-            }
-            val cur = getHiddenFolders().toMutableSet()
-            cur.remove(dir.absolutePath)
-            saveHiddenFolders(cur)
-            clearFolderHiddenCache()
-
-            val filesToScan = dir.listFiles()?.map { it.absolutePath }?.toTypedArray() ?: arrayOf(dir.absolutePath)
-            android.media.MediaScannerConnection.scanFile(
-                appContext,
-                filesToScan,
-                null,
-                null
-            )
-            true
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
-        }
-    }
 
     // 디렉토리 경로별 숨김 여부 메모리 캐시 (불필요한 중복 디스크 I/O 완전 제거)
     private val folderHiddenCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
@@ -1128,7 +873,7 @@ class MediaRepository(context: Context) {
         return hidden
     }
 
-    private fun resolveSourceFile(item: MediaItem): File? {
+    internal fun resolveSourceFile(item: MediaItem): File? {
         if (item.fullPath.isNotBlank()) {
             val f = File(item.fullPath)
             if (f.exists()) return f
@@ -1165,595 +910,29 @@ class MediaRepository(context: Context) {
         return null
     }
 
-    private fun calculateSha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            var bytesRead: Int
-            while (input.read(buffer).also { bytesRead = it } != -1) {
-                digest.update(buffer, 0, bytesRead)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
-
-    private fun verifyMediaStoreUriExists(uri: Uri): Boolean {
-        return try {
-            appContext.contentResolver.query(
-                uri,
-                arrayOf(MediaStore.MediaColumns._ID),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                cursor.moveToFirst() && cursor.count > 0
-            } ?: false
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    private fun queryMediaStoreUriForPath(path: String): Uri? {
-        for (tableUri in listOf(
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-        )) {
-            try {
-                appContext.contentResolver.query(
-                    tableUri,
-                    arrayOf(MediaStore.MediaColumns._ID),
-                    "${MediaStore.MediaColumns.DATA} = ?",
-                    arrayOf(path),
-                    null
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val idIdx = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
-                        if (idIdx != -1) {
-                            val id = cursor.getLong(idIdx)
-                            return ContentUris.withAppendedId(tableUri, id)
-                        }
-                    }
-                }
-            } catch (_: Exception) {}
-        }
-        return null
-    }
-
-    private fun deleteOldMediaStoreRecords(oldPath: String, excludeUri: Uri? = null) {
-        for (tableUri in listOf(
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-        )) {
-            try {
-                appContext.contentResolver.query(
-                    tableUri,
-                    arrayOf(MediaStore.MediaColumns._ID),
-                    "${MediaStore.MediaColumns.DATA} = ?",
-                    arrayOf(oldPath),
-                    null
-                )?.use { cursor ->
-                    val idIdx = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
-                    while (cursor.moveToNext()) {
-                        if (idIdx != -1) {
-                            val id = cursor.getLong(idIdx)
-                            val uri = ContentUris.withAppendedId(tableUri, id)
-                            if (uri != excludeUri) {
-                                try {
-                                    appContext.contentResolver.delete(uri, null, null)
-                                } catch (_: Exception) {}
-                            }
-                        }
-                    }
-                }
-            } catch (_: Exception) {}
-        }
-    }
-
-    private suspend fun scanFileAwait(path: String, timeoutMs: Long = 3000L): Uri? {
-        val file = File(path)
-        if (!file.exists()) return null
-
-        val customScanner = mediaScanner
-        if (customScanner != null) {
-            return customScanner(listOf(file.absolutePath))[file.absolutePath]
-        }
-
-        var scannedUri: Uri? = null
-        try {
-            scannedUri = withTimeoutOrNull(timeoutMs) {
-                suspendCancellableCoroutine<Uri?> { cont ->
-                    MediaScannerConnection.scanFile(
-                        appContext,
-                        arrayOf(file.absolutePath),
-                        null
-                    ) { _, uri ->
-                        if (cont.isActive) {
-                            cont.resume(uri)
-                        }
-                    }
-                }
-            }
-        } catch (_: Exception) {}
-
-        if (scannedUri != null && verifyMediaStoreUriExists(scannedUri)) {
-            return scannedUri
-        }
-
-        val queriedUri = queryMediaStoreUriForPath(file.absolutePath)
-        if (queriedUri != null && verifyMediaStoreUriExists(queriedUri)) {
-            return queriedUri
-        }
-
-        return null
-    }
-
-    private suspend fun scanFilesAwait(paths: List<String>, timeoutMsPerFile: Long = 1000L, maxTimeoutMs: Long = 30000L): Map<String, Uri?> {
-        if (paths.isEmpty()) return emptyMap()
-
-        val customScanner = mediaScanner
-        if (customScanner != null) {
-            return customScanner(paths)
-        }
-
-        val totalTimeout = (paths.size * timeoutMsPerFile).coerceIn(3000L, maxTimeoutMs)
-        val scannedMap = java.util.concurrent.ConcurrentHashMap<String, Uri?>()
-
-        try {
-            withTimeoutOrNull(totalTimeout) {
-                suspendCancellableCoroutine<Unit> { cont ->
-                    val remaining = AtomicInteger(paths.size)
-                    MediaScannerConnection.scanFile(
-                        appContext,
-                        paths.toTypedArray(),
-                        null
-                    ) { path, uri ->
-                        if (path != null) {
-                            scannedMap[path] = uri
-                        }
-                        if (remaining.decrementAndGet() <= 0 && cont.isActive) {
-                            cont.resume(Unit)
-                        }
-                    }
-                }
-            }
-        } catch (_: Exception) {}
-
-        val finalMap = mutableMapOf<String, Uri?>()
-        for (path in paths) {
-            var uri = scannedMap[path]
-            if (uri == null || !verifyMediaStoreUriExists(uri)) {
-                uri = queryMediaStoreUriForPath(path)
-            }
-            finalMap[path] = uri
-        }
-        return finalMap
-    }
-
     /**
      * 선택한 미디어 파일들을 대상 디렉토리로 이동합니다.
      */
-    suspend fun moveMediaItems(items: List<MediaItem>, targetDir: File): BatchOperationResult<MediaItem> = withContext(Dispatchers.IO) {
-        if (!targetDir.exists()) targetDir.mkdirs()
-        val results = mutableListOf<MoveResult>()
-
-        for (item in items) {
-            val srcFile = resolveSourceFile(item)
-            if (srcFile == null || !srcFile.exists()) {
-                results.add(MoveResult(item, ItemOpStatus.FAILED_SOURCE_NOT_FOUND, errorMessage = "Source file does not exist"))
-                continue
-            }
-
-            val srcCanonical = try { srcFile.canonicalFile } catch (_: Exception) { srcFile.absoluteFile }
-            val targetFileCandidate = File(targetDir, srcFile.name)
-            val destCanonical = try { targetFileCandidate.canonicalFile } catch (_: Exception) { targetFileCandidate.absoluteFile }
-
-            if (srcCanonical.path == destCanonical.path) {
-                results.add(MoveResult(item, ItemOpStatus.SKIPPED_SAME_LOCATION, targetPath = srcCanonical.path))
-                continue
-            }
-
-            var destFile = File(targetDir, srcFile.name)
-            val nameWithoutExt = srcFile.nameWithoutExtension
-            val ext = srcFile.extension
-            var counter = 1
-            while (destFile.exists() && (try { destFile.canonicalPath } catch (_: Exception) { destFile.absolutePath }) != srcCanonical.path) {
-                val newName = if (ext.isNotEmpty()) "${nameWithoutExt}_$counter.$ext" else "${nameWithoutExt}_$counter"
-                destFile = File(targetDir, newName)
-                counter++
-            }
-
-            if (try { destFile.canonicalPath } catch (_: Exception) { destFile.absolutePath } == srcCanonical.path) {
-                results.add(MoveResult(item, ItemOpStatus.SKIPPED_SAME_LOCATION, targetPath = srcCanonical.path))
-                continue
-            }
-
-            val partialFile = File(targetDir, ".${destFile.name}.${UUID.randomUUID()}.partial")
-            val srcDigest = MessageDigest.getInstance("SHA-256")
-            var bytesCopied = 0L
-
-            try {
-                srcFile.inputStream().buffered().use { input ->
-                    FileOutputStream(partialFile).buffered().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        var read: Int
-                        while (input.read(buffer).also { read = it } != -1) {
-                            srcDigest.update(buffer, 0, read)
-                            output.write(buffer, 0, read)
-                            bytesCopied += read
-                        }
-                        output.flush()
-                    }
-                }
-            } catch (e: Exception) {
-                partialFile.delete()
-                results.add(MoveResult(item, ItemOpStatus.FAILED_TARGET_WRITE, errorMessage = e.message))
-                continue
-            }
-
-            val srcHash = srcDigest.digest().joinToString("") { "%02x".format(it) }
-            val destHash = try { calculateSha256(partialFile) } catch (_: Exception) { null }
-            if (destHash == null || bytesCopied != partialFile.length() || bytesCopied != srcFile.length() || srcHash != destHash) {
-                partialFile.delete()
-                results.add(MoveResult(item, ItemOpStatus.FAILED_VERIFICATION, errorMessage = "Byte count or SHA-256 mismatch"))
-                continue
-            }
-
-            while (destFile.exists()) {
-                val newName = if (ext.isNotEmpty()) "${nameWithoutExt}_$counter.$ext" else "${nameWithoutExt}_$counter"
-                destFile = File(targetDir, newName)
-                counter++
-            }
-
-            val renamed = partialFile.renameTo(destFile)
-            if (!renamed) {
-                partialFile.delete()
-                results.add(MoveResult(item, ItemOpStatus.FAILED_TARGET_WRITE, errorMessage = "Failed to rename partial file to destination"))
-                continue
-            }
-
-            val newUri = scanFileAwait(destFile.absolutePath)
-            if (newUri == null) {
-                addPendingScanPath(destFile.absolutePath)
-                results.add(MoveResult(item, ItemOpStatus.FAILED_MEDIASTORE_REGISTRATION, targetPath = destFile.absolutePath, errorMessage = "MediaStore scan timed out or failed; queued for retry"))
-                continue
-            }
-
-            val oldUrisToDelete = mutableSetOf<Uri>()
-            if (item.uri.scheme == "content" && item.uri != newUri) {
-                oldUrisToDelete.add(item.uri)
-            }
-            val queriedOldUri = queryMediaStoreUriForPath(srcFile.absolutePath)
-            if (queriedOldUri != null && queriedOldUri != newUri) {
-                oldUrisToDelete.add(queriedOldUri)
-            }
-
-            srcFile.setWritable(true)
-            var sourceDeleted = fileDeleteOverride?.invoke(srcFile) ?: srcFile.delete()
-            if (!sourceDeleted && oldUrisToDelete.isNotEmpty()) {
-                for (oldUri in oldUrisToDelete) {
-                    try {
-                        if (appContext.contentResolver.delete(oldUri, null, null) > 0) {
-                            sourceDeleted = !srcFile.exists()
-                            if (sourceDeleted) break
-                        }
-                    } catch (_: Exception) {}
-                }
-            }
-
-            if (!sourceDeleted) {
-                results.add(MoveResult(item, ItemOpStatus.COPIED_BUT_SOURCE_NOT_DELETED, targetPath = destFile.absolutePath, errorMessage = "Target registered but source file could not be deleted"))
-                continue
-            }
-
-            for (oldUri in oldUrisToDelete) {
-                try {
-                    appContext.contentResolver.delete(oldUri, null, null)
-                } catch (_: Exception) {}
-            }
-            deleteOldMediaStoreRecords(srcFile.absolutePath, excludeUri = newUri)
-
-            results.add(MoveResult(item, ItemOpStatus.SUCCESS, targetPath = destFile.absolutePath))
-        }
-
-        BatchOperationResult(results)
-    }
+    suspend fun moveMediaItems(items: List<MediaItem>, targetDir: File): BatchOperationResult<MediaItem> =
+        fileOps.moveMediaItems(items, targetDir)
 
     /**
      * 선택한 미디어 파일들을 대상 디렉토리로 복사합니다.
      */
-    suspend fun copyMediaItems(items: List<MediaItem>, targetDir: File): BatchOperationResult<MediaItem> = withContext(Dispatchers.IO) {
-        if (!targetDir.exists()) targetDir.mkdirs()
-        val results = mutableListOf<CopyResult>()
-
-        for (item in items) {
-            val srcFile = resolveSourceFile(item)
-            val inputStream = when {
-                srcFile != null && srcFile.exists() -> try { srcFile.inputStream() } catch (_: Exception) { null }
-                else -> try { appContext.contentResolver.openInputStream(item.uri) } catch (_: Exception) { null }
-            }
-            if (inputStream == null) {
-                results.add(CopyResult(item, ItemOpStatus.FAILED_SOURCE_NOT_FOUND, errorMessage = "Cannot open input stream for source"))
-                continue
-            }
-
-            val baseName = item.displayName.ifBlank { srcFile?.name ?: "media_${item.id}" }
-            var destFile = File(targetDir, baseName)
-            val nameWithoutExt = destFile.nameWithoutExtension
-            val ext = destFile.extension
-            var counter = 1
-            while (destFile.exists()) {
-                val newName = if (ext.isNotEmpty()) "${nameWithoutExt}_$counter.$ext" else "${nameWithoutExt}_$counter"
-                destFile = File(targetDir, newName)
-                counter++
-            }
-
-            val partialFile = File(targetDir, ".${destFile.name}.${UUID.randomUUID()}.partial")
-            val srcDigest = MessageDigest.getInstance("SHA-256")
-            var bytesCopied = 0L
-
-            try {
-                inputStream.buffered().use { input ->
-                    FileOutputStream(partialFile).buffered().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        var read: Int
-                        while (input.read(buffer).also { read = it } != -1) {
-                            srcDigest.update(buffer, 0, read)
-                            output.write(buffer, 0, read)
-                            bytesCopied += read
-                        }
-                        output.flush()
-                    }
-                }
-            } catch (e: Exception) {
-                partialFile.delete()
-                results.add(CopyResult(item, ItemOpStatus.FAILED_TARGET_WRITE, errorMessage = e.message))
-                continue
-            }
-
-            val srcHash = srcDigest.digest().joinToString("") { "%02x".format(it) }
-            val destHash = try { calculateSha256(partialFile) } catch (_: Exception) { null }
-            val expectedLength = if (srcFile != null && srcFile.exists() && srcFile.length() > 0) srcFile.length() else if (item.size > 0) item.size else bytesCopied
-
-            if (destHash == null || bytesCopied != partialFile.length() || (expectedLength > 0 && bytesCopied != expectedLength) || srcHash != destHash) {
-                partialFile.delete()
-                results.add(CopyResult(item, ItemOpStatus.FAILED_VERIFICATION, errorMessage = "Byte count or SHA-256 mismatch"))
-                continue
-            }
-
-            while (destFile.exists()) {
-                val newName = if (ext.isNotEmpty()) "${nameWithoutExt}_$counter.$ext" else "${nameWithoutExt}_$counter"
-                destFile = File(targetDir, newName)
-                counter++
-            }
-
-            val renamed = partialFile.renameTo(destFile)
-            if (!renamed) {
-                partialFile.delete()
-                results.add(CopyResult(item, ItemOpStatus.FAILED_TARGET_WRITE, errorMessage = "Failed to rename partial file to destination"))
-                continue
-            }
-
-            val newUri = scanFileAwait(destFile.absolutePath)
-            if (newUri == null) {
-                addPendingScanPath(destFile.absolutePath)
-                results.add(CopyResult(item, ItemOpStatus.FAILED_MEDIASTORE_REGISTRATION, targetPath = destFile.absolutePath, errorMessage = "MediaStore scan timed out or failed; queued for retry"))
-                continue
-            }
-
-            results.add(CopyResult(item, ItemOpStatus.SUCCESS, targetPath = destFile.absolutePath))
-        }
-
-        BatchOperationResult(results)
-    }
-
-    private data class FileSnapshot(
-        val relativePath: String,
-        val sourceFile: File,
-        val size: Long
-    )
+    suspend fun copyMediaItems(items: List<MediaItem>, targetDir: File): BatchOperationResult<MediaItem> =
+        fileOps.copyMediaItems(items, targetDir)
 
     /**
      * 선택한 폴더들을 대상 디렉토리로 이동합니다.
      */
-    suspend fun moveFolders(folderPaths: List<String>, targetDir: File): BatchOperationResult<String> = withContext(Dispatchers.IO) {
-        if (!targetDir.exists()) targetDir.mkdirs()
-        val results = mutableListOf<ItemOperationResult<String>>()
-
-        for (path in folderPaths) {
-            val srcDir = File(path)
-            if (!srcDir.exists() || !srcDir.isDirectory) {
-                results.add(ItemOperationResult(path, ItemOpStatus.FAILED_SOURCE_NOT_FOUND, errorMessage = "Source folder does not exist or is not a directory"))
-                continue
-            }
-
-            val srcCanonical = try { srcDir.canonicalFile } catch (_: Exception) { srcDir.absoluteFile }
-            val targetCanonical = try { targetDir.canonicalFile } catch (_: Exception) { targetDir.absoluteFile }
-
-            if (srcCanonical.path == targetCanonical.path || targetCanonical.path.startsWith(srcCanonical.path + File.separator)) {
-                results.add(ItemOperationResult(path, ItemOpStatus.SKIPPED_SAME_LOCATION, targetPath = srcCanonical.path, errorMessage = "Cannot move folder into itself or same location"))
-                continue
-            }
-
-            var destDir = File(targetDir, srcDir.name)
-            val dirName = srcDir.name
-            var counter = 1
-            while (destDir.exists() && (try { destDir.canonicalPath } catch (_: Exception) { destDir.absolutePath }) != srcCanonical.path) {
-                destDir = File(targetDir, "${dirName}_$counter")
-                counter++
-            }
-
-            if (try { destDir.canonicalPath } catch (_: Exception) { destDir.absolutePath } == srcCanonical.path) {
-                results.add(ItemOperationResult(path, ItemOpStatus.SKIPPED_SAME_LOCATION, targetPath = srcCanonical.path))
-                continue
-            }
-
-            val snapshots = srcDir.walkTopDown()
-                .filter { it.isFile }
-                .map { file -> FileSnapshot(file.toRelativeString(srcDir), file, file.length()) }
-                .toList()
-
-            val movedByRename = try {
-                folderRenameOverride?.invoke(srcDir, destDir) ?: (srcDir.renameTo(destDir) && destDir.exists() && !srcDir.exists())
-            } catch (_: Exception) {
-                false
-            }
-
-            val createdFiles = mutableListOf<File>()
-
-            if (movedByRename) {
-                destDir.walkTopDown().filter { it.isFile }.forEach { createdFiles.add(it) }
-            } else {
-                if (!destDir.exists()) destDir.mkdirs()
-                var copyFailed = false
-
-                for (snap in snapshots) {
-                    val targetFile = File(destDir, snap.relativePath)
-                    targetFile.parentFile?.let { if (!it.exists()) it.mkdirs() }
-
-                    val partialFile = File(targetFile.parentFile, ".${targetFile.name}.${UUID.randomUUID()}.partial")
-                    var bytesWritten = 0L
-                    val writeOk = try {
-                        snap.sourceFile.inputStream().buffered().use { input ->
-                            FileOutputStream(partialFile).buffered().use { output ->
-                                val buffer = ByteArray(64 * 1024)
-                                var read: Int
-                                while (input.read(buffer).also { read = it } != -1) {
-                                    output.write(buffer, 0, read)
-                                    bytesWritten += read
-                                }
-                                output.flush()
-                            }
-                        }
-                        true
-                    } catch (_: Exception) {
-                        partialFile.delete()
-                        false
-                    }
-
-                    if (!writeOk || bytesWritten != snap.size || partialFile.length() != snap.size) {
-                        partialFile.delete()
-                        copyFailed = true
-                        break
-                    }
-
-                    if (!partialFile.renameTo(targetFile)) {
-                        partialFile.delete()
-                        copyFailed = true
-                        break
-                    }
-
-                    createdFiles.add(targetFile)
-                }
-
-                if (copyFailed) {
-                    destDir.deleteRecursively()
-                    results.add(ItemOperationResult(path, ItemOpStatus.FAILED_TARGET_WRITE, errorMessage = "Failed to copy all files during folder move"))
-                    continue
-                }
-
-                val verificationPassed = snapshots.all { snap ->
-                    val tf = File(destDir, snap.relativePath)
-                    tf.exists() && tf.length() == snap.size
-                }
-
-                if (!verificationPassed) {
-                    destDir.deleteRecursively()
-                    results.add(ItemOperationResult(path, ItemOpStatus.FAILED_VERIFICATION, errorMessage = "Snapshot verification failed after copying folder"))
-                    continue
-                }
-            }
-
-            val scanResults = scanFilesAwait(createdFiles.map { it.absolutePath })
-            val mediaCreatedFiles = createdFiles.filter {
-                it.extension.lowercase() in com.np.gallery.model.MediaConstants.ALL_SUPPORTED_EXTENSIONS
-            }
-            val allMediaRegistered = mediaCreatedFiles.all { file ->
-                scanResults[file.absolutePath] != null
-            }
-
-            if (!movedByRename) {
-                if (!allMediaRegistered) {
-                    // MediaStore 등록 실패 시 원본을 절대 삭제하지 않고 산출물 롤백
-                    destDir.deleteRecursively()
-                    results.add(ItemOperationResult(path, ItemOpStatus.FAILED_MEDIASTORE_REGISTRATION, errorMessage = "새 파일 MediaStore 등록에 실패하여 원본을 안전하게 보존하고 롤백했습니다."))
-                    continue
-                }
-
-                // 100% 등록 확인 후에만 구 레코드 정리 및 원본 삭제
-                for (snap in snapshots) {
-                    deleteOldMediaStoreRecords(snap.sourceFile.absolutePath)
-                }
-                val srcDeleted = srcDir.deleteRecursively()
-                if (!srcDeleted && srcDir.exists()) {
-                    results.add(ItemOperationResult(path, ItemOpStatus.COPIED_BUT_SOURCE_NOT_DELETED, targetPath = destDir.absolutePath, errorMessage = "Folder copied and registered, but source folder could not be completely deleted"))
-                    continue
-                }
-            } else {
-                // 동일 볼륨 rename인 경우 등록 실패 항목은 pending에 등록하고 성공 항목만 구 레코드 정리
-                for ((filePath, uri) in scanResults) {
-                    if (uri == null) {
-                        addPendingScanPath(filePath)
-                    }
-                }
-                for (snap in snapshots) {
-                    val targetPath = File(destDir, snap.relativePath).absolutePath
-                    if (scanResults[targetPath] != null) {
-                        deleteOldMediaStoreRecords(snap.sourceFile.absolutePath)
-                    }
-                }
-            }
-
-            results.add(ItemOperationResult(path, ItemOpStatus.SUCCESS, targetPath = destDir.absolutePath))
-        }
-
-        BatchOperationResult(results)
-    }
+    suspend fun moveFolders(folderPaths: List<String>, targetDir: File): BatchOperationResult<String> =
+        fileOps.moveFolders(folderPaths, targetDir)
 
     /**
      * 선택한 폴더들을 대상 디렉토리로 복사합니다.
      */
-    suspend fun copyFolders(folderPaths: List<String>, targetDir: File): Int = withContext(Dispatchers.IO) {
-        if (!targetDir.exists()) targetDir.mkdirs()
-        var successCount = 0
-        val pathsToScan = mutableListOf<String>()
-
-        for (path in folderPaths) {
-            val srcDir = File(path)
-            if (!srcDir.exists() || !srcDir.isDirectory) continue
-            if (targetDir.absolutePath == srcDir.absolutePath || targetDir.absolutePath.startsWith(srcDir.absolutePath + File.separator)) {
-                continue
-            }
-
-            var destDir = File(targetDir, srcDir.name)
-            if (destDir.exists()) {
-                var counter = 1
-                while (destDir.exists()) {
-                    destDir = File(targetDir, "${srcDir.name}_$counter")
-                    counter++
-                }
-            }
-
-            val copied = try {
-                srcDir.copyRecursively(destDir, overwrite = true)
-                true
-            } catch (e: Exception) {
-                e.printStackTrace()
-                false
-            }
-
-            if (copied) {
-                successCount++
-                destDir.walkTopDown().forEach { file ->
-                    pathsToScan.add(file.absolutePath)
-                }
-            }
-        }
-
-        if (pathsToScan.isNotEmpty()) {
-            scanFilesAwait(pathsToScan)
-        }
-        successCount
-    }
+    suspend fun copyFolders(folderPaths: List<String>, targetDir: File): Int =
+        fileOps.copyFolders(folderPaths, targetDir)
 
     fun getHiddenFolders(): Set<String> {
         val p = try { appContext.getSharedPreferences(PREFS_HIDDEN, Context.MODE_PRIVATE) } catch (_: Exception) { null }
@@ -1822,166 +1001,14 @@ class MediaRepository(context: Context) {
      * 폴더의 이름을 변경합니다.
      * 파일시스템 이름 변경 -> MediaStore 구 경로 삭제 -> 새 경로 인덱싱 -> 커버 및 숨김 설정 마이그레이션
      */
-    suspend fun renameFolder(folderPath: String, newName: String): Result<String> = withContext(Dispatchers.IO) {
-        val trimmedNewName = newName.trim()
-        if (trimmedNewName.isEmpty()) {
-            return@withContext Result.failure(IllegalArgumentException("폴더 이름을 입력해주세요."))
-        }
-        val invalidChars = charArrayOf('/', '\\', ':', '*', '?', '"', '<', '>', '|')
-        if (trimmedNewName.any { it in invalidChars }) {
-            return@withContext Result.failure(IllegalArgumentException("폴더 이름에 특수문자(/, \\, :, *, ?, \", <, >, |)를 사용할 수 없습니다."))
-        }
-
-        val srcDir = File(folderPath)
-        if (!srcDir.exists() || !srcDir.isDirectory) {
-            return@withContext Result.failure(IllegalArgumentException("존재하지 않는 폴더입니다."))
-        }
-
-        val root = getStorageRoot()
-        if (srcDir.absolutePath == root.absolutePath) {
-            return@withContext Result.failure(IllegalArgumentException("최상위 저장소 루트의 이름은 변경할 수 없습니다."))
-        }
-
-        val parent = srcDir.parentFile ?: return@withContext Result.failure(IllegalArgumentException("상위 폴더를 찾을 수 없습니다."))
-        val destDir = File(parent, trimmedNewName)
-        if (destDir.exists()) {
-            return@withContext Result.failure(IllegalArgumentException("이미 같은 이름의 폴더가 존재합니다."))
-        }
-
-        val snapshots = srcDir.walkTopDown()
-            .filter { it.isFile }
-            .map { FileSnapshot(it.toRelativeString(srcDir), it, it.length()) }
-            .toList()
-
-        val renamed = try {
-            folderRenameOverride?.invoke(srcDir, destDir) ?: (srcDir.renameTo(destDir) && destDir.exists() && !srcDir.exists())
-        } catch (_: Exception) {
-            false
-        }
-
-        val createdFiles = mutableListOf<File>()
-
-        if (renamed) {
-            destDir.walkTopDown().filter { it.isFile }.forEach { createdFiles.add(it) }
-            val scanResults = scanFilesAwait(createdFiles.map { it.absolutePath })
-            for ((filePath, uri) in scanResults) {
-                if (uri == null) {
-                    addPendingScanPath(filePath)
-                }
-            }
-            for (snap in snapshots) {
-                val targetPath = File(destDir, snap.relativePath).absolutePath
-                if (scanResults[targetPath] != null) {
-                    deleteOldMediaStoreRecords(snap.sourceFile.absolutePath)
-                }
-            }
-        } else {
-            if (!destDir.exists()) destDir.mkdirs()
-            var copyFailed = false
-
-            for (snap in snapshots) {
-                val targetFile = File(destDir, snap.relativePath)
-                targetFile.parentFile?.let { if (!it.exists()) it.mkdirs() }
-
-                val partialFile = File(targetFile.parentFile, ".${targetFile.name}.${UUID.randomUUID()}.partial")
-                var bytesWritten = 0L
-                val writeOk = try {
-                    snap.sourceFile.inputStream().buffered().use { input ->
-                        FileOutputStream(partialFile).buffered().use { output ->
-                            val buffer = ByteArray(64 * 1024)
-                            var read: Int
-                            while (input.read(buffer).also { read = it } != -1) {
-                                output.write(buffer, 0, read)
-                                bytesWritten += read
-                            }
-                            output.flush()
-                        }
-                    }
-                    true
-                } catch (_: Exception) {
-                    partialFile.delete()
-                    false
-                }
-
-                if (!writeOk || bytesWritten != snap.size || partialFile.length() != snap.size) {
-                    partialFile.delete()
-                    copyFailed = true
-                    break
-                }
-
-                if (!partialFile.renameTo(targetFile)) {
-                    partialFile.delete()
-                    copyFailed = true
-                    break
-                }
-
-                createdFiles.add(targetFile)
-            }
-
-            if (copyFailed) {
-                destDir.deleteRecursively()
-                return@withContext Result.failure(IllegalStateException("폴더 복사 중 오류가 발생하여 작업을 취소하고 원본을 보존했습니다."))
-            }
-
-            val allVerified = snapshots.all { snap ->
-                val tf = File(destDir, snap.relativePath)
-                tf.exists() && tf.length() == snap.size
-            }
-
-            if (!allVerified) {
-                destDir.deleteRecursively()
-                return@withContext Result.failure(IllegalStateException("복사된 파일 검증에 실패하여 작업을 취소하고 원본을 보존했습니다."))
-            }
-
-            val scanResults = scanFilesAwait(createdFiles.map { it.absolutePath })
-            val mediaCreatedFiles = createdFiles.filter {
-                it.extension.lowercase() in com.np.gallery.model.MediaConstants.ALL_SUPPORTED_EXTENSIONS
-            }
-            val allMediaRegistered = mediaCreatedFiles.all { file ->
-                scanResults[file.absolutePath] != null
-            }
-
-            if (!allMediaRegistered) {
-                // MediaStore 등록 실패 시 새 위치 산출물 롤백 및 원본 100% 보존
-                destDir.deleteRecursively()
-                return@withContext Result.failure(IllegalStateException("새 파일 MediaStore 등록에 실패하여 원본을 안전하게 보존하고 작업을 취소했습니다."))
-            }
-
-            srcDir.deleteRecursively()
-            if (srcDir.exists()) {
-                return@withContext Result.failure(IllegalStateException("새 위치로 복사 및 등록되었으나 원본 폴더 삭제에 실패했습니다."))
-            }
-
-            for (snap in snapshots) {
-                deleteOldMediaStoreRecords(snap.sourceFile.absolutePath)
-            }
-        }
-
-        val oldNorm = srcDir.absolutePath.trimEnd('/').replace('\\', '/')
-        val newNorm = destDir.absolutePath.trimEnd('/').replace('\\', '/')
-
-        val coverPrefs = try { appContext.getSharedPreferences(PREFS_CUSTOM_COVERS, Context.MODE_PRIVATE) } catch (_: Exception) { null }
-        if (coverPrefs != null && coverPrefs.contains(oldNorm)) {
-            val coverUri = coverPrefs.getString(oldNorm, null)
-            coverPrefs.edit().remove(oldNorm).putString(newNorm, coverUri).apply()
-        }
-
-        val hiddenPrefs = try { appContext.getSharedPreferences(PREFS_HIDDEN, Context.MODE_PRIVATE) } catch (_: Exception) { null }
-        val hiddenSet = hiddenPrefs?.getStringSet(KEY_HIDDEN, emptySet())?.toMutableSet()
-        if (hiddenPrefs != null && hiddenSet != null && hiddenSet.remove(oldNorm)) {
-            hiddenSet.add(newNorm)
-            hiddenPrefs.edit().putStringSet(KEY_HIDDEN, hiddenSet).apply()
-        }
-
-        Result.success(destDir.absolutePath)
-    }
+    suspend fun renameFolder(folderPath: String, newName: String): Result<String> =
+        fileOps.renameFolder(folderPath, newName)
 
     companion object {
-        private const val PREFS_HIDDEN = "np_gallery_hidden_folders"
-        private const val KEY_HIDDEN = "hidden_paths"
-        private const val PREFS_CUSTOM_COVERS = "np_gallery_folder_covers"
+        internal const val PREFS_HIDDEN = "np_gallery_hidden_folders"
+        internal const val KEY_HIDDEN = "hidden_paths"
+        internal const val PREFS_CUSTOM_COVERS = "np_gallery_folder_covers"
         private const val PREFS_PENDING_SCANS = "np_gallery_pending_scans"
         private const val KEY_PENDING_SCAN_PATHS = "pending_scan_paths"
     }
 }
-
