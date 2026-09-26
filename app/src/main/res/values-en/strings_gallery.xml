@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Common -->
+    <string name="gallery_favorites">Favorites</string>
+    <string name="gallery_rename_folder">Rename folder</string>
+    <string name="gallery_internal_storage">Internal storage</string>
+    <string name="gallery_move">Move</string>
+    <string name="gallery_copy">Copy</string>
+    <string name="gallery_cd_clear">Clear</string>
+    <string name="gallery_cd_selected">Selected</string>
+    <string name="gallery_cd_video">Video</string>
+    <string name="gallery_empty">Empty</string>
+    <string name="gallery_folder_name">Folder name</string>
+    <string name="gallery_toast_folder_not_found">Folder information not found.</string>
+
+    <!-- Picker top bar -->
+    <string name="gallery_picker_select_items_count">Select items (%1$d)</string>
+    <string name="gallery_picker_select_photo">Select a photo</string>
+    <string name="gallery_picker_select_media">Select photos/videos</string>
+    <string name="gallery_picker_done_count">Done (%1$d)</string>
+    <string name="gallery_cd_exit_folder">Exit folder</string>
+
+    <!-- Default top bar -->
+    <string name="gallery_media_count">%1$d items</string>
+    <string name="gallery_cd_back_to_all">Back to all photos</string>
+    <string name="gallery_cd_toggle_group_by_date">Toggle group by date</string>
+    <string name="gallery_cd_view_mode">Choose view mode (Folders/All photos/Folder tree/Explorer)</string>
+    <string name="gallery_view_menu_folders">📁 Folders %1$s</string>
+    <string name="gallery_view_menu_all_photos">🖼️ All photos %1$s</string>
+    <string name="gallery_view_menu_tree">🌲 Folder tree %1$s</string>
+    <string name="gallery_view_menu_explorer">🗂️ Explorer %1$s</string>
+    <string name="gallery_cd_next_column_count">Switch to next column count</string>
+    <string name="gallery_cd_choose_column_count">Choose column count</string>
+    <string name="gallery_cd_change_columns">Change columns (current: %1$d)</string>
+    <string name="gallery_column_menu_item">%1$d columns %2$s</string>
+    <string name="gallery_cd_more">More options</string>
+    <string name="gallery_menu_new_album">New album</string>
+    <string name="gallery_menu_trash_count">Trash (%1$d)</string>
+    <string name="gallery_menu_hide_hidden">Hide hidden files/folders</string>
+    <string name="gallery_menu_show_hidden">Show hidden files/folders</string>
+    <string name="gallery_toast_hidden_items_hidden">Hidden files and folders are now hidden.</string>
+    <string name="gallery_search_placeholder">Search photos and videos</string>
+
+    <!-- Selection top bar -->
+    <string name="gallery_selected_count_short">%1$d selected</string>
+    <string name="gallery_cd_close_selection">Close selection</string>
+    <string name="gallery_cd_new_folder_and_move">Move to a new folder</string>
+    <string name="gallery_toast_move_hint">Go to the destination folder, then tap [Move here] at the top.</string>
+    <string name="gallery_toast_copy_hint">Go to the destination folder, then tap [Paste here] at the top.</string>
+    <string name="gallery_share_chooser_title">Share selected items</string>
+    <string name="gallery_toast_cover_set">Set as the cover of \'%1$s\'.</string>
+    <string name="gallery_cd_set_cover">Set as cover</string>
+    <string name="gallery_cover_menu_title">Use as cover for which folder?</string>
+    <string name="gallery_toast_cover_reset">Folder cover restored to default.</string>
+    <string name="gallery_cd_reset_cover">Restore default cover</string>
+
+    <!-- Move/copy pending bar -->
+    <string name="gallery_clipboard_pending_move">%1$d items waiting to move</string>
+    <string name="gallery_clipboard_pending_copy">%1$d items waiting to copy</string>
+    <string name="gallery_clipboard_current_location">Current location: %1$s</string>
+    <string name="gallery_toast_move_cancelled">Move cancelled.</string>
+    <string name="gallery_toast_copy_cancelled">Copy cancelled.</string>
+    <string name="gallery_cd_new_folder">New folder</string>
+    <string name="gallery_toast_root_not_allowed">Media can\'t be placed directly in the storage root. Open a destination folder such as Pictures or DCIM, then tap again.</string>
+    <string name="gallery_toast_moved_to">Moved %1$d items to \'%2$s\'.</string>
+    <string name="gallery_toast_copied_to">Copied %1$d items to \'%2$s\'.</string>
+    <string name="gallery_toast_paste_failed">The items already exist in this folder or can\'t be moved.</string>
+    <string name="gallery_move_here">Move here</string>
+    <string name="gallery_paste_here">Paste here</string>
+
+    <!-- Gallery dialogs -->
+    <string name="gallery_unhide_folder_message">This folder is currently hidden.\nUnhide it? (The .nomedia file will be deleted and media will be rescanned)</string>
+    <string name="gallery_hide_folder_message">Hide this folder from the gallery?\nA .nomedia file will be created in the folder, excluding it from the gallery and other media apps.</string>
+    <string name="gallery_unhide">Unhide</string>
+    <string name="gallery_hide_folder">Hide folder</string>
+    <string name="gallery_toast_folder_created_moved">Created folder \'%1$s\' and moved items</string>
+    <string name="gallery_toast_folder_created">Created folder \'%1$s\'</string>
+    <string name="gallery_toast_folder_create_failed">Failed to create folder.</string>
+    <string name="gallery_toast_folder_renamed">Renamed folder \'%1$s\' to \'%2$s\'.</string>
+    <string name="gallery_toast_password_set">Password set. Hidden files are now shown.</string>
+    <string name="gallery_toast_verified">Verified. Hidden files are now shown.</string>
+    <string name="gallery_sort_folders_title">Sort folders by</string>
+    <string name="gallery_sort_photos_title">Sort photos by</string>
+    <string name="gallery_move_to_trash_title">Move to trash</string>
+    <string name="gallery_delete_permanently_title">Delete permanently?</string>
+    <string name="gallery_move_to_trash_message">Move %1$d selected items to the trash?\n(They will be permanently deleted after %2$d days.)</string>
+    <string name="gallery_delete_permanently_message">Permanently delete %1$d selected items?\nThis can\'t be undone and they will be removed from the device.</string>
+    <string name="gallery_toast_moved_to_trash">Moved to trash.</string>
+    <string name="gallery_toast_deleted_permanently">Permanently deleted.</string>
+    <string name="gallery_move_to_trash_button">Move to trash</string>
+    <string name="gallery_delete_permanently_button">Delete permanently</string>
+
+    <!-- Gallery screen -->
+    <string name="gallery_permission_required">Media access permission is required</string>
+    <string name="gallery_request_permission">Request permission</string>
+    <string name="gallery_toast_clipboard_cancelled">Move/copy cancelled.</string>
+    <string name="gallery_toast_press_back_again">Press back again to exit.</string>
+    <string name="gallery_tab_explorer">Explorer</string>
+    <string name="gallery_tab_all_photos">All photos</string>
+    <string name="gallery_tab_folders">Folders</string>
+
+    <!-- Timeline / empty state -->
+    <string name="gallery_no_media_to_show">No media to show</string>
+    <string name="gallery_photo_count">%1$d items</string>
+
+    <!-- Folder explorer -->
+    <string name="gallery_internal_storage_root">Internal storage (/storage/emulated/0)</string>
+    <string name="gallery_collapse_all">Collapse all</string>
+    <string name="gallery_no_directories">No folders to show</string>
+    <string name="gallery_tree_panel_title">%1$s (%2$d)</string>
+    <string name="gallery_open_in_explorer">Open in explorer</string>
+    <string name="gallery_folder_no_media">No photos or videos in this folder</string>
+    <string name="gallery_cd_collapse_subfolders">Collapse subfolders</string>
+    <string name="gallery_cd_expand_subfolders">Expand subfolders</string>
+    <string name="gallery_subfolder_count">%1$d folders</string>
+    <string name="gallery_folder_empty">This folder is empty</string>
+    <string name="gallery_explorer_summary_with_folders">%1$d folders · %2$,d items</string>
+    <string name="gallery_photo_count_grouped">%1$,d items</string>
+    <string name="gallery_subfolders_header">Subfolders (%1$d)</string>
+    <string name="gallery_current_folder_photos">Photos in this folder (%1$d)</string>
+    <string name="gallery_current_folder_photos_desc">Photos located directly in this folder, not inside the subfolders above.</string>
+    <string name="gallery_cd_parent_folder">Parent folder</string>
+    <string name="gallery_folder_count_badge">%1$d folders</string>
+
+    <!-- Folder grid/list -->
+    <string name="gallery_cd_hidden_folder">Hidden folder</string>
+    <string name="gallery_hidden_badge">Hidden</string>
+    <string name="gallery_item_count_long">%1$d items</string>
+
+    <!-- Albums screen -->
+    <string name="gallery_cd_switch_to_list">Switch to list view</string>
+    <string name="gallery_cd_switch_to_grid">Switch to grid view</string>
+    <string name="gallery_no_albums_to_show">No albums to show</string>
+    <string name="gallery_count_short">%1$d items</string>
+    <string name="gallery_media_count_short">%1$d items</string>
+
+    <!-- Favorites screen -->
+    <string name="gallery_item_count">%1$d items</string>
+    <string name="gallery_cd_back">Back</string>
+    <string name="gallery_favorites_empty">No favorite photos or videos</string>
+    <string name="gallery_favorites_empty_hint">Tap the heart icon in the viewer to add favorites</string>
+
+    <!-- Create folder dialog -->
+    <string name="gallery_create_folder_title">New album (folder)</string>
+    <string name="gallery_create_location">Location: %1$s</string>
+    <string name="gallery_folder_name_placeholder">e.g. Travel, Daily, Screenshots</string>
+    <string name="gallery_create_folder_move_selected">Move %1$d selected items into the new folder</string>
+    <string name="gallery_error_enter_folder_name">Enter a folder name.</string>
+    <string name="gallery_error_folder_exists">A folder with this name already exists.</string>
+    <string name="gallery_create">Create</string>
+
+    <!-- Rename folder dialog -->
+    <string name="gallery_rename_current_name">Current name: %1$s</string>
+    <string name="gallery_rename_location">Location: %1$s</string>
+    <string name="gallery_new_folder_name">New folder name</string>
+    <string name="gallery_error_enter_folder_name_rename">Please enter a folder name.</string>
+    <string name="gallery_error_invalid_chars">Folder names can\'t contain special characters (/, \\, :, *, ?, \", &lt;, &gt;, |).</string>
+    <string name="gallery_error_same_name_exists">A folder with the same name already exists.</string>
+    <string name="gallery_rename_confirm">Rename</string>
+
+    <!-- Move/copy dialog -->
+    <string name="gallery_move_selected_title">Move selected items</string>
+    <string name="gallery_copy_selected_title">Copy selected items</string>
+    <string name="gallery_move_dialog_subtitle">%1$d items will be moved to the destination folder</string>
+    <string name="gallery_copy_dialog_subtitle">%1$d items will be copied to the destination folder</string>
+    <string name="gallery_new_folder_ellipsis">New folder…</string>
+    <string name="gallery_select_destination">Select destination folder:</string>
+    <string name="gallery_create_new_folder_title">Create new folder</string>
+    <string name="gallery_new_folder_under_pictures">Enter a name for the new folder under Pictures:</string>
+    <string name="gallery_create_short">Create</string>
+
+    <!-- Media type filter chips -->
+    <string name="gallery_filter_all">All</string>
+    <string name="gallery_filter_videos">Videos</string>
+</resources>

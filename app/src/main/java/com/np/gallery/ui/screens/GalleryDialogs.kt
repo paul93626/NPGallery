@@ -19,8 +19,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.np.gallery.R
 import com.np.gallery.model.FolderSortOrder
 import com.np.gallery.model.MediaItem
 import com.np.gallery.model.ViewMode
@@ -62,16 +64,16 @@ internal fun GalleryDialogs(
                 Column {
                     if (album.folderPath.isNotBlank()) {
                         Text(
-                            text = "경로: ${album.folderPath}",
+                            text = stringResource(R.string.info_path, album.folderPath),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 8.dp)
                         )
                     }
                     if (album.isHidden) {
-                        Text("현재 이 폴더는 숨겨져 있습니다.\n숨김을 해제하시겠습니까? (.nomedia 파일이 삭제되고 미디어가 다시 스캔됩니다)")
+                        Text(stringResource(R.string.gallery_unhide_folder_message))
                     } else {
-                        Text("이 폴더를 갤러리에서 숨기시겠습니까?\n폴더 내에 .nomedia 파일이 생성되어 갤러리 및 타 미디어 앱에서 제외됩니다.")
+                        Text(stringResource(R.string.gallery_hide_folder_message))
                     }
                 }
             },
@@ -85,14 +87,14 @@ internal fun GalleryDialogs(
                     state.folderToManage = null
                 }) {
                     Text(
-                        text = if (album.isHidden) "숨김 해제" else "폴더 숨기기",
+                        text = if (album.isHidden) stringResource(R.string.gallery_unhide) else stringResource(R.string.gallery_hide_folder),
                         color = if (album.isHidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                     )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { state.folderToManage = null }) {
-                    Text("취소")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
@@ -112,13 +114,13 @@ internal fun GalleryDialogs(
                         Toast.makeText(
                             context,
                             if (moveSelected && inSelection)
-                                "새 폴더 '${createdDir.name}' 생성 및 이동 완료"
+                                context.getString(R.string.gallery_toast_folder_created_moved, createdDir.name)
                             else
-                                "새 폴더 '${createdDir.name}' 생성 완료",
+                                context.getString(R.string.gallery_toast_folder_created, createdDir.name),
                             Toast.LENGTH_SHORT
                         ).show()
                     } else {
-                        Toast.makeText(context, "폴더 생성에 실패했습니다.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.gallery_toast_folder_create_failed), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -141,7 +143,7 @@ internal fun GalleryDialogs(
                 state.folderToRename = null
                 vm.renameFolder(oldPath, newName) { success, msg ->
                     if (success) {
-                        Toast.makeText(context, "'$oldName' 폴더가 '$newName'(으)로 변경되었습니다.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.gallery_toast_folder_renamed, oldName, newName), Toast.LENGTH_SHORT).show()
                     } else {
                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     }
@@ -158,7 +160,7 @@ internal fun GalleryDialogs(
                 vm.setHiddenPassword(hash)
                 vm.setShowHidden(true)
                 state.showCreatePasswordDialog = false
-                Toast.makeText(context, "비밀번호가 설정되었습니다. 숨김 파일이 표시됩니다.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.gallery_toast_password_set), Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -172,7 +174,7 @@ internal fun GalleryDialogs(
             onSuccess = {
                 vm.setShowHidden(true)
                 state.showVerifyPasswordDialog = false
-                Toast.makeText(context, "인증되었습니다. 숨김 파일이 표시됩니다.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.gallery_toast_verified), Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -200,7 +202,7 @@ private fun GallerySortDialog(vm: GalleryViewModel, state: GalleryScreenState, i
         onDismissRequest = { state.showSortDialog = false },
         title = {
             Text(
-                if (isFolderView) "폴더 정렬 기준" else "사진 정렬 기준",
+                if (isFolderView) stringResource(R.string.gallery_sort_folders_title) else stringResource(R.string.gallery_sort_photos_title),
                 fontWeight = FontWeight.Bold
             )
         },
@@ -259,7 +261,7 @@ private fun GallerySortDialog(vm: GalleryViewModel, state: GalleryScreenState, i
         },
         confirmButton = {
             TextButton(onClick = { state.showSortDialog = false }) {
-                Text("닫기")
+                Text(stringResource(R.string.close))
             }
         }
     )
@@ -271,20 +273,22 @@ private fun GalleryBulkDeleteDialog(vm: GalleryViewModel, state: GalleryScreenSt
     val context = LocalContext.current
     val trashEnabled by vm.trashEnabled.collectAsState()
     val trashRetentionDays by vm.trashRetentionDays.collectAsState()
+    val movedToTrashMsg = stringResource(R.string.gallery_toast_moved_to_trash)
+    val deletedPermanentlyMsg = stringResource(R.string.gallery_toast_deleted_permanently)
     AlertDialog(
         onDismissRequest = { state.showBulkDeleteConfirmDialog = false },
         title = {
             Text(
-                if (trashEnabled) "휴지통으로 이동" else "영구 삭제 확인",
+                if (trashEnabled) stringResource(R.string.gallery_move_to_trash_title) else stringResource(R.string.gallery_delete_permanently_title),
                 fontWeight = FontWeight.Bold
             )
         },
         text = {
             Text(
                 if (trashEnabled) {
-                    "선택한 ${totalSelectedCount}개의 항목을 휴지통으로 이동하시겠습니까?\n(${trashRetentionDays}일 동안 보관 후 자동으로 영구 삭제됩니다.)"
+                    stringResource(R.string.gallery_move_to_trash_message, totalSelectedCount, trashRetentionDays)
                 } else {
-                    "선택한 ${totalSelectedCount}개의 미디어를 영구적으로 삭제하시겠습니까?\n이 작업은 되돌릴 수 없으며 기기에서 완전히 삭제됩니다."
+                    stringResource(R.string.gallery_delete_permanently_message, totalSelectedCount)
                 }
             )
         },
@@ -295,13 +299,13 @@ private fun GalleryBulkDeleteDialog(vm: GalleryViewModel, state: GalleryScreenSt
                     vm.requestDeleteSelected()
                     Toast.makeText(
                         context,
-                        if (trashEnabled) "휴지통으로 이동되었습니다." else "영구 삭제되었습니다.",
+                        if (trashEnabled) movedToTrashMsg else deletedPermanentlyMsg,
                         Toast.LENGTH_SHORT
                     ).show()
                 }
             ) {
                 Text(
-                    if (trashEnabled) "휴지통 이동" else "영구 삭제",
+                    if (trashEnabled) stringResource(R.string.gallery_move_to_trash_button) else stringResource(R.string.gallery_delete_permanently_button),
                     color = if (trashEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                     fontWeight = FontWeight.Bold
                 )
@@ -309,7 +313,7 @@ private fun GalleryBulkDeleteDialog(vm: GalleryViewModel, state: GalleryScreenSt
         },
         dismissButton = {
             TextButton(onClick = { state.showBulkDeleteConfirmDialog = false }) {
-                Text("취소")
+                Text(stringResource(R.string.cancel))
             }
         }
     )

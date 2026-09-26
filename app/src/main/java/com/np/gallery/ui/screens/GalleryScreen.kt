@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -46,6 +47,7 @@ import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.repeatCount
+import com.np.gallery.R
 import com.np.gallery.model.MediaItem
 import com.np.gallery.model.ViewMode
 import com.np.gallery.ui.ClipboardState
@@ -158,12 +160,12 @@ fun GalleryScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("미디어 접근 권한이 필요합니다", style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(R.string.gallery_permission_required), style = MaterialTheme.typography.titleMedium)
                                 IconButton(
                                     onClick = onRequestPermission,
                                     modifier = Modifier.padding(top = 8.dp)
                                 ) {
-                                    Text("권한 요청", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                    Text(stringResource(R.string.gallery_request_permission), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -257,19 +259,19 @@ fun GalleryScreen(
             val isFolders = viewMode == ViewMode.ALBUMS_GRID || viewMode == ViewMode.ALBUMS_LIST
             com.np.gallery.ui.components.FloatingPillNav(
                 tabs = listOf(
-                    com.np.gallery.ui.components.PillTab("탐색기", Icons.Filled.FolderOpen, viewMode == ViewMode.EXPLORER) {
+                    com.np.gallery.ui.components.PillTab(stringResource(R.string.gallery_tab_explorer), Icons.Filled.FolderOpen, viewMode == ViewMode.EXPLORER) {
                         vm.setAlbumFilter(null)
                         vm.setViewMode(ViewMode.EXPLORER)
                     },
-                    com.np.gallery.ui.components.PillTab("모든 사진", Icons.Filled.PhotoLibrary, viewMode == ViewMode.TIMELINE) {
+                    com.np.gallery.ui.components.PillTab(stringResource(R.string.gallery_tab_all_photos), Icons.Filled.PhotoLibrary, viewMode == ViewMode.TIMELINE) {
                         vm.setAlbumFilter(null)
                         vm.setViewMode(ViewMode.TIMELINE)
                     },
-                    com.np.gallery.ui.components.PillTab("폴더", Icons.Filled.GridView, isFolders) {
+                    com.np.gallery.ui.components.PillTab(stringResource(R.string.gallery_tab_folders), Icons.Filled.GridView, isFolders) {
                         vm.setAlbumFilter(null)
                         if (!isFolders) vm.setViewMode(ViewMode.ALBUMS_GRID)
                     },
-                    com.np.gallery.ui.components.PillTab("즐겨찾기", Icons.Filled.Favorite, false) {
+                    com.np.gallery.ui.components.PillTab(stringResource(R.string.gallery_favorites), Icons.Filled.Favorite, false) {
                         navController.navigate("favorites")
                     }
                 ),
@@ -325,6 +327,8 @@ private fun GalleryBackHandler(
     val currentExplorerPath by vm.currentExplorerPath.collectAsState()
     val selectedTreeFolder by vm.selectedTreeFolder.collectAsState()
     val explorerViewType by vm.explorerViewType.collectAsState()
+    val clipboardCancelledMsg = stringResource(R.string.gallery_toast_clipboard_cancelled)
+    val pressBackAgainMsg = stringResource(R.string.gallery_toast_press_back_again)
 
     BackHandler {
         when {
@@ -342,7 +346,7 @@ private fun GalleryBackHandler(
             }
             clipboard != null -> {
                 vm.cancelClipboard()
-                Toast.makeText(context, "이동/복사 작업이 취소되었습니다.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, clipboardCancelledMsg, Toast.LENGTH_SHORT).show()
             }
             pickerMode -> {
                 onCancelPicker()
@@ -353,7 +357,7 @@ private fun GalleryBackHandler(
                     (context as? android.app.Activity)?.finish()
                 } else {
                     state.backPressedTime = now
-                    Toast.makeText(context, "'뒤로' 버튼을 한 번 더 누르면 종료됩니다.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, pressBackAgainMsg, Toast.LENGTH_SHORT).show()
                 }
             }
         }

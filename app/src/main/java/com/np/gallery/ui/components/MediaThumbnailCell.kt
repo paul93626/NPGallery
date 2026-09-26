@@ -41,6 +41,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.repeatCount
+import com.np.gallery.R
 import com.np.gallery.model.MediaItem
 import java.util.Locale
 
@@ -198,7 +200,7 @@ private fun BoxScope.ThumbnailVideoBadge(item: MediaItem, style: VideoBadgeStyle
                 ) {
                     Icon(
                         Icons.Filled.PlayArrow,
-                        contentDescription = "동영상",
+                        contentDescription = stringResource(R.string.gallery_cd_video),
                         tint = Color.White,
                         modifier = Modifier.size(12.dp)
                     )
@@ -270,7 +272,7 @@ private fun BoxScope.ThumbnailSelectionOverlay(isSelected: Boolean) {
         ) {
             Icon(
                 Icons.Filled.CheckCircle,
-                contentDescription = "선택됨",
+                contentDescription = stringResource(R.string.gallery_cd_selected),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .size(22.dp)

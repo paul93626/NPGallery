@@ -53,9 +53,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.np.gallery.R
 import com.np.gallery.model.MediaItem
 import com.np.gallery.model.ViewMode
 import com.np.gallery.ui.ClipboardState
@@ -147,16 +149,16 @@ private fun GalleryPickerTopBar(
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
                     Text(
-                        text = if (allowMultiple) "항목 선택 (${selection.size})" else "사진 선택",
+                        text = if (allowMultiple) stringResource(R.string.gallery_picker_select_items_count, selection.size) else stringResource(R.string.gallery_picker_select_photo),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
                 } else {
                     Text(
                         text = if (allowMultiple) {
-                            if (selection.isEmpty()) "사진/동영상 선택" else "${selection.size}개 선택됨"
+                            if (selection.isEmpty()) stringResource(R.string.gallery_picker_select_media) else stringResource(R.string.selected_count, selection.size)
                         } else {
-                            "사진/동영상 선택"
+                            stringResource(R.string.gallery_picker_select_media)
                         },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
@@ -166,29 +168,29 @@ private fun GalleryPickerTopBar(
         navigationIcon = {
             if (albumFilter != null) {
                 IconButton(onClick = { vm.setAlbumFilter(null) }) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = "폴더 나가기")
+                    Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.gallery_cd_exit_folder))
                 }
             } else {
                 IconButton(onClick = onCancelPicker) {
-                    Icon(Icons.Filled.Close, contentDescription = "취소")
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cancel))
                 }
             }
         },
         actions = {
             // 검색 버튼
             IconButton(onClick = { state.showSearchBar = !state.showSearchBar }) {
-                Icon(Icons.Filled.Search, contentDescription = "검색")
+                Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search))
             }
 
             if (allowMultiple) {
                 // 전체 선택
                 IconButton(onClick = { vm.selectAllVisible() }) {
-                    Icon(Icons.Filled.SelectAll, contentDescription = "전체 선택")
+                    Icon(Icons.Filled.SelectAll, contentDescription = stringResource(R.string.select_all))
                 }
                 if (selection.isNotEmpty()) {
                     // 선택 해제
                     IconButton(onClick = { vm.clearSelection() }) {
-                        Icon(Icons.Filled.Clear, contentDescription = "선택 해제")
+                        Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.deselect))
                     }
                     // 완료 버튼
                     Button(
@@ -201,7 +203,7 @@ private fun GalleryPickerTopBar(
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         modifier = Modifier.padding(end = 8.dp)
                     ) {
-                        Text("완료 (${selection.size})", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.gallery_picker_done_count, selection.size), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -232,24 +234,26 @@ private fun GalleryDefaultTopBar(
     val trashItems by vm.trashItems.collectAsState()
     val showHidden by vm.showHidden.collectAsState()
     val hasHiddenPassword by vm.hasHiddenPassword.collectAsState()
+    val folderNotFoundMsg = stringResource(R.string.gallery_toast_folder_not_found)
+    val hiddenItemsHiddenMsg = stringResource(R.string.gallery_toast_hidden_items_hidden)
 
     TopAppBar(
         title = {
             if (albumFilter != null) {
                 Column {
                     Text(
-                        text = vm.albumTitle(albumFilter) ?: "갤러리",
+                        text = vm.albumTitle(albumFilter) ?: stringResource(R.string.tab_gallery),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                     )
                     Text(
-                        text = "${visibleItemCount}개의 미디어",
+                        text = stringResource(R.string.gallery_media_count, visibleItemCount),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             } else {
                 Text(
-                    text = "갤러리",
+                    text = stringResource(R.string.tab_gallery),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                 )
             }
@@ -257,7 +261,7 @@ private fun GalleryDefaultTopBar(
         navigationIcon = {
             if (albumFilter != null) {
                 IconButton(onClick = { vm.setAlbumFilter(null) }) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = "전체 갤러리로 이동")
+                    Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.gallery_cd_back_to_all))
                 }
             }
         },
@@ -267,7 +271,7 @@ private fun GalleryDefaultTopBar(
                 state.showSearchBar = !state.showSearchBar
                 if (!state.showSearchBar) vm.setQuery("")
             }) {
-                Icon(Icons.Filled.Search, contentDescription = "검색")
+                Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search))
             }
 
             // 날짜별 그룹핑 토글 버튼 (타임라인 또는 앨범 내부에서 유용)
@@ -275,7 +279,7 @@ private fun GalleryDefaultTopBar(
                 IconButton(onClick = { vm.setGroupByDate(!groupByDate) }) {
                     Icon(
                         Icons.Filled.CalendarMonth,
-                        contentDescription = "날짜별 그룹화 토글",
+                        contentDescription = stringResource(R.string.gallery_cd_toggle_group_by_date),
                         tint = if (groupByDate) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -286,7 +290,7 @@ private fun GalleryDefaultTopBar(
                 IconButton(onClick = { state.showViewModeMenu = true }) {
                     Icon(
                         Icons.Filled.GridView,
-                        contentDescription = "보기 모드 선택 (폴더/모든사진/폴더Tree/탐색기)",
+                        contentDescription = stringResource(R.string.gallery_cd_view_mode),
                         tint = if (state.showViewModeMenu) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -300,7 +304,7 @@ private fun GalleryDefaultTopBar(
                     val isExplorer = viewMode == ViewMode.EXPLORER && explorerViewType == "browser"
 
                     DropdownMenuItem(
-                        text = { Text("📁 폴더 ${if (isFolders) "✓" else ""}") },
+                        text = { Text(stringResource(R.string.gallery_view_menu_folders, if (isFolders) "✓" else "")) },
                         onClick = {
                             vm.setAlbumFilter(null)
                             vm.setViewMode(ViewMode.ALBUMS_GRID)
@@ -308,7 +312,7 @@ private fun GalleryDefaultTopBar(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("🖼️ 모든 사진 ${if (isTimeline) "✓" else ""}") },
+                        text = { Text(stringResource(R.string.gallery_view_menu_all_photos, if (isTimeline) "✓" else "")) },
                         onClick = {
                             vm.setAlbumFilter(null)
                             vm.setViewMode(ViewMode.TIMELINE)
@@ -316,7 +320,7 @@ private fun GalleryDefaultTopBar(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("🌲 폴더 Tree ${if (isTree) "✓" else ""}") },
+                        text = { Text(stringResource(R.string.gallery_view_menu_tree, if (isTree) "✓" else "")) },
                         onClick = {
                             vm.setAlbumFilter(null)
                             vm.setViewMode(ViewMode.EXPLORER)
@@ -325,7 +329,7 @@ private fun GalleryDefaultTopBar(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("🗂️ 탐색기 ${if (isExplorer) "✓" else ""}") },
+                        text = { Text(stringResource(R.string.gallery_view_menu_explorer, if (isExplorer) "✓" else "")) },
                         onClick = {
                             vm.setAlbumFilter(null)
                             vm.setViewMode(ViewMode.EXPLORER)
@@ -338,6 +342,8 @@ private fun GalleryDefaultTopBar(
 
             // 2. 2,3,4열 (열 수 조절) 기능 - 다른 아이콘(ViewColumn)으로 옆에 추가
             Box {
+                val nextColumnLabel = stringResource(R.string.gallery_cd_next_column_count)
+                val chooseColumnLabel = stringResource(R.string.gallery_cd_choose_column_count)
                 // 탭: 2→3→…→6→2 순환, 길게 누르기: 열 수 선택 메뉴
                 Box(
                     contentAlignment = Alignment.Center,
@@ -346,15 +352,15 @@ private fun GalleryDefaultTopBar(
                         .clip(CircleShape)
                         .combinedClickable(
                             role = androidx.compose.ui.semantics.Role.Button,
-                            onClickLabel = "다음 열 수로 전환",
-                            onLongClickLabel = "열 수 선택",
+                            onClickLabel = nextColumnLabel,
+                            onLongClickLabel = chooseColumnLabel,
                             onClick = { vm.setColumns(if (columns >= 6) 2 else columns + 1) },
                             onLongClick = { state.showColumnMenu = true }
                         )
                 ) {
                     Icon(
                         Icons.Filled.ViewColumn,
-                        contentDescription = "열 수 변경 (현재 ${columns}열)",
+                        contentDescription = stringResource(R.string.gallery_cd_change_columns, columns),
                         tint = if (state.showColumnMenu) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -364,7 +370,7 @@ private fun GalleryDefaultTopBar(
                 ) {
                     (2..6).forEach { col ->
                         DropdownMenuItem(
-                            text = { Text("${col}열 ${if (col == columns) "✓" else ""}") },
+                            text = { Text(stringResource(R.string.gallery_column_menu_item, col, if (col == columns) "✓" else "")) },
                             onClick = {
                                 vm.setColumns(col)
                                 state.showColumnMenu = false
@@ -376,20 +382,20 @@ private fun GalleryDefaultTopBar(
 
             // QP 정렬 다이얼로그 버튼
             IconButton(onClick = { state.showSortDialog = true }) {
-                Icon(Icons.Filled.Sort, contentDescription = "정렬")
+                Icon(Icons.Filled.Sort, contentDescription = stringResource(R.string.sort))
             }
 
             // 오버플로우 메뉴 (⋮)
             Box {
                 IconButton(onClick = { state.showOverflowMenu = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "더보기")
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.gallery_cd_more))
                 }
                 DropdownMenu(
                     expanded = state.showOverflowMenu,
                     onDismissRequest = { state.showOverflowMenu = false }
                 ) {
                     DropdownMenuItem(
-                        text = { Text("새 앨범 만들기") },
+                        text = { Text(stringResource(R.string.gallery_menu_new_album)) },
                         leadingIcon = {
                             Icon(Icons.Filled.CreateNewFolder, contentDescription = null)
                         },
@@ -400,7 +406,7 @@ private fun GalleryDefaultTopBar(
                     )
                     if (albumFilter != null) {
                         DropdownMenuItem(
-                            text = { Text("폴더 이름 변경") },
+                            text = { Text(stringResource(R.string.gallery_rename_folder)) },
                             leadingIcon = {
                                 Icon(Icons.Filled.DriveFileRenameOutline, contentDescription = null)
                             },
@@ -411,14 +417,14 @@ private fun GalleryDefaultTopBar(
                                     state.folderToRename = resolved
                                     state.showRenameFolderDialog = true
                                 } else {
-                                    Toast.makeText(context, "폴더 정보를 찾을 수 없습니다.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, folderNotFoundMsg, Toast.LENGTH_SHORT).show()
                                 }
                             }
                         )
                     }
                     if (trashEnabled) {
                         DropdownMenuItem(
-                            text = { Text("휴지통 (${trashItems.size})") },
+                            text = { Text(stringResource(R.string.gallery_menu_trash_count, trashItems.size)) },
                             leadingIcon = {
                                 Icon(Icons.Filled.Delete, contentDescription = null)
                             },
@@ -429,7 +435,7 @@ private fun GalleryDefaultTopBar(
                         )
                     }
                     DropdownMenuItem(
-                        text = { Text("즐겨찾기") },
+                        text = { Text(stringResource(R.string.gallery_favorites)) },
                         leadingIcon = {
                             Icon(Icons.Filled.Favorite, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         },
@@ -440,7 +446,7 @@ private fun GalleryDefaultTopBar(
                     )
                     DropdownMenuItem(
                         text = {
-                            Text(if (showHidden) "숨김 파일/폴더 숨기기" else "숨김 파일/폴더 표시")
+                            Text(if (showHidden) stringResource(R.string.gallery_menu_hide_hidden) else stringResource(R.string.gallery_menu_show_hidden))
                         },
                         leadingIcon = {
                             Icon(
@@ -452,7 +458,7 @@ private fun GalleryDefaultTopBar(
                             state.showOverflowMenu = false
                             if (showHidden) {
                                 vm.setShowHidden(false)
-                                Toast.makeText(context, "숨김 파일 및 폴더를 숨겼습니다.", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, hiddenItemsHiddenMsg, Toast.LENGTH_SHORT).show()
                             } else {
                                 if (hasHiddenPassword) {
                                     state.showVerifyPasswordDialog = true
@@ -463,7 +469,7 @@ private fun GalleryDefaultTopBar(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("설정") },
+                        text = { Text(stringResource(R.string.settings)) },
                         leadingIcon = {
                             Icon(Icons.Filled.Settings, contentDescription = null)
                         },
@@ -497,13 +503,13 @@ internal fun ColumnScope.GallerySearchBar(vm: GalleryViewModel, state: GallerySc
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 6.dp),
-            placeholder = { Text("사진 및 동영상 검색") },
+            placeholder = { Text(stringResource(R.string.gallery_search_placeholder)) },
             singleLine = true,
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "검색") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search)) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { vm.setQuery("") }) {
-                        Icon(Icons.Filled.Clear, contentDescription = "지우기")
+                        Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.gallery_cd_clear))
                     }
                 }
             },

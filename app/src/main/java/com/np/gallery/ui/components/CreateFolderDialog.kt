@@ -28,8 +28,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.np.gallery.R
 import java.io.File
 
 /**
@@ -46,6 +48,8 @@ fun CreateFolderDialog(
     var folderName by remember { mutableStateOf("") }
     var moveSelectedItems by remember { mutableStateOf(selectedCount > 0) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    val enterNameError = stringResource(R.string.gallery_error_enter_folder_name)
+    val folderExistsError = stringResource(R.string.gallery_error_folder_exists)
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -57,7 +61,7 @@ fun CreateFolderDialog(
             )
         },
         title = {
-            Text("새 앨범(폴더) 만들기", fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.gallery_create_folder_title), fontWeight = FontWeight.Bold)
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -79,10 +83,10 @@ fun CreateFolderDialog(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    val locName = if (parentDir.name.isBlank()) "내부 저장소" else parentDir.name
+                    val locName = if (parentDir.name.isBlank()) stringResource(R.string.gallery_internal_storage) else parentDir.name
                     Column {
                         Text(
-                            text = "생성 위치: $locName",
+                            text = stringResource(R.string.gallery_create_location, locName),
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -104,8 +108,8 @@ fun CreateFolderDialog(
                         folderName = it
                         errorMessage = null
                     },
-                    label = { Text("폴더 이름") },
-                    placeholder = { Text("예: 여행, 일상, 스크린샷") },
+                    label = { Text(stringResource(R.string.gallery_folder_name)) },
+                    placeholder = { Text(stringResource(R.string.gallery_folder_name_placeholder)) },
                     singleLine = true,
                     isError = errorMessage != null,
                     supportingText = {
@@ -131,7 +135,7 @@ fun CreateFolderDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "선택한 ${selectedCount}개 항목을 새 폴더로 바로 이동",
+                            text = stringResource(R.string.gallery_create_folder_move_selected, selectedCount),
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
                         )
                     }
@@ -143,23 +147,23 @@ fun CreateFolderDialog(
                 onClick = {
                     val clean = folderName.trim()
                     if (clean.isBlank()) {
-                        errorMessage = "폴더 이름을 입력하세요."
+                        errorMessage = enterNameError
                         return@TextButton
                     }
                     val target = File(parentDir, clean)
                     if (target.exists()) {
-                        errorMessage = "이미 존재하는 폴더 이름입니다."
+                        errorMessage = folderExistsError
                         return@TextButton
                     }
                     onConfirm(target, moveSelectedItems)
                 }
             ) {
-                Text("만들기")
+                Text(stringResource(R.string.gallery_create))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("취소")
+                Text(stringResource(R.string.cancel))
             }
         }
     )

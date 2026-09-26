@@ -25,9 +25,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.np.gallery.R
 import com.np.gallery.model.MediaItem
 import com.np.gallery.ui.GalleryViewModel
 import com.np.gallery.ui.components.MediaThumbnailCell
@@ -177,7 +179,7 @@ internal fun GalleryEmptyState(vm: GalleryViewModel) {
         contentAlignment = Alignment.Center
     ) {
         Text(
-            if (query.isNotBlank()) "검색 결과가 없습니다" else "표시할 미디어가 없습니다",
+            if (query.isNotBlank()) stringResource(R.string.no_search_results) else stringResource(R.string.gallery_no_media_to_show),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -204,7 +206,7 @@ private fun TimelineHeader(dateLabel: String, count: Int) {
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "${count}장",
+                text = stringResource(R.string.gallery_photo_count, count),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

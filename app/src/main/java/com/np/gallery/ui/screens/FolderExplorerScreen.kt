@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,6 +83,7 @@ import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.repeatCount
+import com.np.gallery.R
 import com.np.gallery.model.FolderNode
 import com.np.gallery.model.MediaItem
 import com.np.gallery.ui.GalleryViewModel
@@ -215,7 +217,7 @@ private fun FolderTreeView(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "내부 저장소 (/storage/emulated/0)",
+                            text = stringResource(R.string.gallery_internal_storage_root),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
@@ -227,9 +229,9 @@ private fun FolderTreeView(
                             onClick = { vm.collapseAllTree() },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         ) {
-                            Icon(Icons.Filled.UnfoldLess, contentDescription = "모두 접기", modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.UnfoldLess, contentDescription = stringResource(R.string.gallery_collapse_all), modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("모두 접기", fontSize = 11.sp)
+                            Text(stringResource(R.string.gallery_collapse_all), fontSize = 11.sp)
                         }
                     }
                 }
@@ -247,7 +249,7 @@ private fun FolderTreeView(
                             .padding(vertical = 32.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("표시할 디렉토리가 없습니다", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.gallery_no_directories), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else {
@@ -297,7 +299,7 @@ private fun FolderTreeView(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "${selectedFolder.name} (${selectedMedia.size}개)",
+                            text = stringResource(R.string.gallery_tree_panel_title, selectedFolder.name, selectedMedia.size),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -314,7 +316,7 @@ private fun FolderTreeView(
                         ) {
                             Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("탐색기로 열기", fontSize = 11.sp)
+                            Text(stringResource(R.string.gallery_open_in_explorer), fontSize = 11.sp)
                         }
 
                         // 닫기
@@ -322,7 +324,7 @@ private fun FolderTreeView(
                             onClick = { vm.selectTreeFolder(null) },
                             modifier = Modifier.size(28.dp)
                         ) {
-                            Icon(Icons.Filled.Close, contentDescription = "닫기", modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close), modifier = Modifier.size(16.dp))
                         }
                     }
 
@@ -335,7 +337,7 @@ private fun FolderTreeView(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "이 폴더에는 사진이나 동영상이 없습니다",
+                                stringResource(R.string.gallery_folder_no_media),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -437,7 +439,7 @@ private fun FolderTreeNodeRow(
             ) {
                 Icon(
                     imageVector = if (isExpanded) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight,
-                    contentDescription = if (isExpanded) "하위 폴더 접기" else "하위 폴더 펼치기",
+                    contentDescription = if (isExpanded) stringResource(R.string.gallery_cd_collapse_subfolders) else stringResource(R.string.gallery_cd_expand_subfolders),
                     tint = if (isExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
@@ -488,7 +490,7 @@ private fun FolderTreeNodeRow(
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
-                        text = "${node.mediaCount}장",
+                        text = stringResource(R.string.gallery_photo_count, node.mediaCount),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
@@ -497,7 +499,7 @@ private fun FolderTreeNodeRow(
             }
             node.subFolderCount > 0 -> {
                 Text(
-                    text = "폴더 ${node.subFolderCount}개",
+                    text = stringResource(R.string.gallery_subfolder_count, node.subFolderCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                     modifier = Modifier.padding(end = 4.dp)
@@ -505,7 +507,7 @@ private fun FolderTreeNodeRow(
             }
             else -> {
                 Text(
-                    text = "비어있음",
+                    text = stringResource(R.string.gallery_empty),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                     modifier = Modifier.padding(end = 4.dp)
@@ -532,8 +534,9 @@ private fun DirectoryBrowserView(
     val targetDir = remember(currentPath) {
         if (currentPath.isNullOrBlank()) root else File(root, currentPath)
     }
-    val currentFolderName = remember(currentPath, targetDir) {
-        if (currentPath.isNullOrBlank()) "내부 저장소" else targetDir.name
+    val internalStorageLabel = stringResource(R.string.gallery_internal_storage)
+    val currentFolderName = remember(currentPath, targetDir, internalStorageLabel) {
+        if (currentPath.isNullOrBlank()) internalStorageLabel else targetDir.name
     }
 
     var currentFolders by remember { mutableStateOf<List<FolderNode>>(emptyList()) }
@@ -585,7 +588,7 @@ private fun DirectoryBrowserView(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Text("이 폴더에 항목이 없습니다", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.gallery_folder_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             Box(
@@ -624,9 +627,10 @@ private fun DirectoryBrowserView(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = buildString {
-                                    if (currentFolders.isNotEmpty()) append("폴더 ${currentFolders.size}개 · ")
-                                    append("%,d장".format(total))
+                                text = if (currentFolders.isNotEmpty()) {
+                                    stringResource(R.string.gallery_explorer_summary_with_folders, currentFolders.size, total)
+                                } else {
+                                    stringResource(R.string.gallery_photo_count_grouped, total)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -649,7 +653,7 @@ private fun DirectoryBrowserView(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "하위 폴더 (${currentFolders.size})",
+                                    text = stringResource(R.string.gallery_subfolders_header, currentFolders.size),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -705,14 +709,14 @@ private fun DirectoryBrowserView(
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Text(
-                                        text = "현재 폴더의 사진 (${currentMedia.size}개)",
+                                        text = stringResource(R.string.gallery_current_folder_photos, currentMedia.size),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                                 Text(
-                                    text = "위 하위 폴더 내부의 사진이 아닌, 현재 경로에 직접 위치한 사진들입니다.",
+                                    text = stringResource(R.string.gallery_current_folder_photos_desc),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                                     modifier = Modifier.padding(start = 24.dp, top = 2.dp)
@@ -773,7 +777,7 @@ private fun ExplorerBreadcrumbBar(
                 IconButton(onClick = onNavigateUp, modifier = Modifier.size(36.dp)) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "상위 폴더",
+                        contentDescription = stringResource(R.string.gallery_cd_parent_folder),
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -786,7 +790,7 @@ private fun ExplorerBreadcrumbBar(
                 // 루트 버튼
                 item {
                     Text(
-                        text = "내부 저장소",
+                        text = stringResource(R.string.gallery_internal_storage),
                         fontWeight = if (currentPath == null) FontWeight.Bold else FontWeight.Normal,
                         color = if (currentPath == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier
@@ -841,8 +845,8 @@ private fun FolderCard(
     val shape = RoundedCornerShape(16.dp)
     val countLabel = when {
         folder.mediaCount > 0 -> "%,d".format(folder.mediaCount)
-        folder.subFolderCount > 0 -> "폴더 ${folder.subFolderCount}"
-        else -> "비어있음"
+        folder.subFolderCount > 0 -> stringResource(R.string.gallery_folder_count_badge, folder.subFolderCount)
+        else -> stringResource(R.string.gallery_empty)
     }
     Card(
         shape = shape,
@@ -954,7 +958,7 @@ private fun FolderCard(
                     ) {
                         Icon(
                             Icons.Filled.CheckCircle,
-                            contentDescription = "선택됨",
+                            contentDescription = stringResource(R.string.gallery_cd_selected),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .size(24.dp)

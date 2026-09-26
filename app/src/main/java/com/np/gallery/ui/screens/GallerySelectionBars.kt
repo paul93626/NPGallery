@@ -39,8 +39,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.np.gallery.R
 import com.np.gallery.model.MediaItem
 import com.np.gallery.model.ViewMode
 import com.np.gallery.ui.ClipboardState
@@ -58,42 +60,47 @@ internal fun GallerySelectionTopBar(
     appBackgroundUri: String?
 ) {
     val context = LocalContext.current
+    val moveHintMsg = stringResource(R.string.gallery_toast_move_hint)
+    val copyHintMsg = stringResource(R.string.gallery_toast_copy_hint)
+    val shareChooserTitle = stringResource(R.string.gallery_share_chooser_title)
+    val folderNotFoundMsg = stringResource(R.string.gallery_toast_folder_not_found)
+    val coverResetMsg = stringResource(R.string.gallery_toast_cover_reset)
     TopAppBar(
         title = {
             Text(
-                "${totalSelectedCount}개 선택",
+                stringResource(R.string.gallery_selected_count_short, totalSelectedCount),
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
             )
         },
         navigationIcon = {
             IconButton(onClick = { vm.clearSelection() }) {
-                Icon(Icons.Filled.Close, contentDescription = "선택 닫기")
+                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.gallery_cd_close_selection))
             }
         },
         actions = {
             // 전체 선택
             IconButton(onClick = { vm.selectAllVisible() }) {
-                Icon(Icons.Filled.SelectAll, contentDescription = "전체 선택")
+                Icon(Icons.Filled.SelectAll, contentDescription = stringResource(R.string.select_all))
             }
             // 새 폴더로 정리
             IconButton(onClick = { state.showCreateFolderDialog = true }) {
-                Icon(Icons.Filled.CreateNewFolder, contentDescription = "새 폴더 만들어 이동")
+                Icon(Icons.Filled.CreateNewFolder, contentDescription = stringResource(R.string.gallery_cd_new_folder_and_move))
             }
             // 이동 (클립보드에 담고 자유 탐색 모드로 진입)
             IconButton(onClick = {
                 if (vm.startMoveSelection()) {
-                    Toast.makeText(context, "이동할 폴더로 이동한 후 상단의 [여기로 이동]을 누르세요.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, moveHintMsg, Toast.LENGTH_SHORT).show()
                 }
             }) {
-                Icon(Icons.Filled.DriveFileMove, contentDescription = "이동")
+                Icon(Icons.Filled.DriveFileMove, contentDescription = stringResource(R.string.gallery_move))
             }
             // 복사 (클립보드에 담고 자유 탐색 모드로 진입)
             IconButton(onClick = {
                 if (vm.startCopySelection()) {
-                    Toast.makeText(context, "복사할 폴더로 이동한 후 상단의 [여기에 붙여넣기]를 누르세요.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, copyHintMsg, Toast.LENGTH_SHORT).show()
                 }
             }) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = "복사")
+                Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.gallery_copy))
             }
             // 일괄 공유
             IconButton(onClick = {
@@ -110,10 +117,10 @@ internal fun GallerySelectionTopBar(
                         putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    context.startActivity(Intent.createChooser(send, "선택 항목 공유"))
+                    context.startActivity(Intent.createChooser(send, shareChooserTitle))
                 }
             }) {
-                Icon(Icons.Filled.Share, contentDescription = "공유")
+                Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.share))
             }
             // 1개 미디어 선택 시: 사진이 든 폴더 또는 그 상위 폴더(사진이 없는 폴더 포함)의 대표 커버로 지정
             if (selection.size == 1 && selectedFolders.isEmpty()) {
@@ -132,21 +139,21 @@ internal fun GallerySelectionTopBar(
                     if (media != null) {
                         vm.setCustomFolderCover(dir?.absolutePath ?: media.bucketName, media.uri.toString())
                         vm.clearSelection()
-                        Toast.makeText(context, "'${dir?.name ?: media.bucketName}' 폴더의 대표 커버로 설정되었습니다.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.gallery_toast_cover_set, dir?.name ?: media.bucketName), Toast.LENGTH_SHORT).show()
                     }
                 }
                 Box {
                     IconButton(onClick = {
                         if (coverTargets.size > 1) showCoverMenu = true else applyCover(coverTargets.firstOrNull())
                     }) {
-                        Icon(Icons.Filled.Wallpaper, contentDescription = "대표 커버로 설정")
+                        Icon(Icons.Filled.Wallpaper, contentDescription = stringResource(R.string.gallery_cd_set_cover))
                     }
                     DropdownMenu(
                         expanded = showCoverMenu,
                         onDismissRequest = { showCoverMenu = false }
                     ) {
                         Text(
-                            "어느 폴더의 커버로 쓸까요?",
+                            stringResource(R.string.gallery_cover_menu_title),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -186,25 +193,25 @@ internal fun GallerySelectionTopBar(
                         state.folderToRename = resolved
                         state.showRenameFolderDialog = true
                     } else {
-                        Toast.makeText(context, "폴더 정보를 찾을 수 없습니다.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, folderNotFoundMsg, Toast.LENGTH_SHORT).show()
                     }
                 }) {
-                    Icon(Icons.Filled.DriveFileRenameOutline, contentDescription = "폴더 이름 변경")
+                    Icon(Icons.Filled.DriveFileRenameOutline, contentDescription = stringResource(R.string.gallery_rename_folder))
                 }
 
                 if (vm.hasCustomFolderCover(fPath)) {
                     IconButton(onClick = {
                         vm.setCustomFolderCover(fPath, null)
                         vm.clearSelection()
-                        Toast.makeText(context, "폴더 대표 커버가 기본값으로 복원되었습니다.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, coverResetMsg, Toast.LENGTH_SHORT).show()
                     }) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "기본 커버로 복원")
+                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.gallery_cd_reset_cover))
                     }
                 }
             }
             // 일괄 삭제 (확인 팝업 노출)
             IconButton(onClick = { state.showBulkDeleteConfirmDialog = true }) {
-                Icon(Icons.Filled.Delete, contentDescription = "삭제", tint = MaterialTheme.colorScheme.error)
+                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error)
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
@@ -227,18 +234,20 @@ internal fun GalleryClipboardTopBar(
     val context = LocalContext.current
     val currentTargetDir = rememberGalleryTargetDir(vm, albumFilter, visibleItems, viewMode)
     val isMove = clip.op == com.np.gallery.ui.ClipboardOp.MOVE
-    val opName = if (isMove) "이동" else "복사"
-    val destDisplayName = if (currentTargetDir == vm.getStorageRoot()) "내부 저장소" else currentTargetDir.name
+    val destDisplayName = if (currentTargetDir == vm.getStorageRoot()) stringResource(R.string.gallery_internal_storage) else currentTargetDir.name
+    val cancelledMsg = stringResource(if (isMove) R.string.gallery_toast_move_cancelled else R.string.gallery_toast_copy_cancelled)
+    val rootNotAllowedMsg = stringResource(R.string.gallery_toast_root_not_allowed)
+    val pasteFailedMsg = stringResource(R.string.gallery_toast_paste_failed)
 
     TopAppBar(
         title = {
             Column {
                 Text(
-                    "${clip.totalCount}개 항목 $opName 대기 중",
+                    stringResource(if (isMove) R.string.gallery_clipboard_pending_move else R.string.gallery_clipboard_pending_copy, clip.totalCount),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                 )
                 Text(
-                    "현재 위치: $destDisplayName",
+                    stringResource(R.string.gallery_clipboard_current_location, destDisplayName),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
@@ -249,15 +258,15 @@ internal fun GalleryClipboardTopBar(
         navigationIcon = {
             IconButton(onClick = {
                 vm.cancelClipboard()
-                Toast.makeText(context, "$opName 작업이 취소되었습니다.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, cancelledMsg, Toast.LENGTH_SHORT).show()
             }) {
-                Icon(Icons.Filled.Close, contentDescription = "취소")
+                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cancel))
             }
         },
         actions = {
             // 새 폴더 만들기 (현재 위치 바로 아래에 새 폴더를 만들고 그 안으로 바로 이동/붙여넣기 가능!)
             IconButton(onClick = { state.showCreateFolderDialog = true }) {
-                Icon(Icons.Filled.CreateNewFolder, contentDescription = "새 폴더")
+                Icon(Icons.Filled.CreateNewFolder, contentDescription = stringResource(R.string.gallery_cd_new_folder))
             }
             // 여기에 이동 / 여기에 붙여넣기 실행 버튼
             Button(
@@ -265,7 +274,7 @@ internal fun GalleryClipboardTopBar(
                     if (currentTargetDir == vm.getStorageRoot()) {
                         Toast.makeText(
                             context,
-                            "최상위 저장소 루트에는 미디어를 직접 둘 수 없습니다. Pictures, DCIM 등의 대상 폴더 내부로 이동한 후 눌러주세요.",
+                            rootNotAllowedMsg,
                             Toast.LENGTH_LONG
                         ).show()
                         return@Button
@@ -274,13 +283,17 @@ internal fun GalleryClipboardTopBar(
                         if (count > 0) {
                             Toast.makeText(
                                 context,
-                                "${count}개 항목을 '$destDisplayName'(으)로 ${opName}했습니다.",
+                                context.getString(
+                                    if (isMove) R.string.gallery_toast_moved_to else R.string.gallery_toast_copied_to,
+                                    count,
+                                    destDisplayName
+                                ),
                                 Toast.LENGTH_SHORT
                             ).show()
                         } else {
                             Toast.makeText(
                                 context,
-                                "이미 해당 폴더에 존재하는 항목이거나 이동할 수 없습니다.",
+                                pasteFailedMsg,
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -295,7 +308,7 @@ internal fun GalleryClipboardTopBar(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text(if (isMove) "여기로 이동" else "여기에 붙여넣기")
+                Text(if (isMove) stringResource(R.string.gallery_move_here) else stringResource(R.string.gallery_paste_here))
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(

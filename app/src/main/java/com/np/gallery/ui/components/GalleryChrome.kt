@@ -36,9 +36,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.np.gallery.R
 
 // 첫 로딩 동안 폴더 카드 자리를 미리 채우는 스켈레톤 (빈 화면·"항목 없음" 깜빡임 대신)
 @Composable
@@ -78,7 +80,11 @@ fun MediaTypeChips(selected: String?, onSelect: (String?) -> Unit, modifier: Mod
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
-        listOf(null to "전체", "image/*" to "사진", "video/*" to "동영상").forEach { (mime, label) ->
+        listOf(
+            null to stringResource(R.string.gallery_filter_all),
+            "image/*" to stringResource(R.string.photo),
+            "video/*" to stringResource(R.string.gallery_filter_videos)
+        ).forEach { (mime, label) ->
             FilterChip(
                 selected = selected == mime,
                 onClick = { onSelect(mime) },

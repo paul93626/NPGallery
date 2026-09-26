@@ -26,10 +26,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import com.np.gallery.R
 import com.np.gallery.ui.GalleryViewModel
 
 // 즐겨찾기 화면
@@ -48,12 +50,12 @@ fun FavoritesScreen(
                 title = {
                     Column {
                         Text(
-                            "즐겨찾기",
+                            stringResource(R.string.gallery_favorites),
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                         )
                         if (favoriteItems.isNotEmpty()) {
                             Text(
-                                "${favoriteItems.size}개 항목",
+                                stringResource(R.string.gallery_item_count, favoriteItems.size),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -62,7 +64,7 @@ fun FavoritesScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로가기")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.gallery_cd_back))
                     }
                 }
             )
@@ -83,13 +85,13 @@ fun FavoritesScreen(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                     )
                     Text(
-                        "즐겨찾기한 사진 또는 동영상이 없습니다",
+                        stringResource(R.string.gallery_favorites_empty),
                         modifier = Modifier.padding(top = 12.dp),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "뷰어에서 하트 아이콘을 눌러 즐겨찾기에 추가해보세요",
+                        stringResource(R.string.gallery_favorites_empty_hint),
                         modifier = Modifier.padding(top = 4.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)

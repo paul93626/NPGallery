@@ -33,10 +33,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.np.gallery.R
 import com.np.gallery.model.Album
 import java.io.File
 
@@ -88,12 +90,12 @@ fun MoveCopyDialog(
         title = {
             Column {
                 Text(
-                    text = if (isMove) "선택한 항목 이동" else "선택한 항목 복사",
+                    text = if (isMove) stringResource(R.string.gallery_move_selected_title) else stringResource(R.string.gallery_copy_selected_title),
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp
                 )
                 Text(
-                    text = "$selectedCount 개 항목이 대상 폴더로 ${if (isMove) "이동" else "복사"}됩니다",
+                    text = stringResource(if (isMove) R.string.gallery_move_dialog_subtitle else R.string.gallery_copy_dialog_subtitle, selectedCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -120,7 +122,7 @@ fun MoveCopyDialog(
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = "새 폴더 만들기...",
+                            text = stringResource(R.string.gallery_new_folder_ellipsis),
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -129,7 +131,7 @@ fun MoveCopyDialog(
 
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "대상 폴더 선택:",
+                    text = stringResource(R.string.gallery_select_destination),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -197,7 +199,7 @@ fun MoveCopyDialog(
                 enabled = selectedDir != null
             ) {
                 Text(
-                    text = if (isMove) "이동" else "복사",
+                    text = if (isMove) stringResource(R.string.gallery_move) else stringResource(R.string.gallery_copy),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -205,7 +207,7 @@ fun MoveCopyDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("취소")
+                Text(stringResource(R.string.cancel))
             }
         }
     )
@@ -217,16 +219,16 @@ fun MoveCopyDialog(
                 showNewFolderDialog = false
                 newFolderName = ""
             },
-            title = { Text("새 폴더 생성") },
+            title = { Text(stringResource(R.string.gallery_create_new_folder_title)) },
             text = {
                 Column {
-                    Text("Pictures 디렉토리 아래에 생성될 폴더 이름을 입력하세요:")
+                    Text(stringResource(R.string.gallery_new_folder_under_pictures))
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = newFolderName,
                         onValueChange = { newFolderName = it },
                         singleLine = true,
-                        label = { Text("폴더 이름") },
+                        label = { Text(stringResource(R.string.gallery_folder_name)) },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -247,7 +249,7 @@ fun MoveCopyDialog(
                     },
                     enabled = newFolderName.isNotBlank()
                 ) {
-                    Text("생성")
+                    Text(stringResource(R.string.gallery_create_short))
                 }
             },
             dismissButton = {
@@ -255,7 +257,7 @@ fun MoveCopyDialog(
                     showNewFolderDialog = false
                     newFolderName = ""
                 }) {
-                    Text("취소")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )

@@ -32,10 +32,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.np.gallery.R
 import java.io.File
 
 /**
@@ -57,6 +59,9 @@ fun RenameFolderDialog(
     }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val focusRequester = remember { FocusRequester() }
+    val enterNameError = stringResource(R.string.gallery_error_enter_folder_name_rename)
+    val invalidCharsError = stringResource(R.string.gallery_error_invalid_chars)
+    val sameNameError = stringResource(R.string.gallery_error_same_name_exists)
 
     LaunchedEffect(Unit) {
         try {
@@ -74,7 +79,7 @@ fun RenameFolderDialog(
             )
         },
         title = {
-            Text("폴더 이름 변경", fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.gallery_rename_folder), fontWeight = FontWeight.Bold)
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -98,14 +103,14 @@ fun RenameFolderDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
                         Text(
-                            text = "현재 이름: ${folder.name}",
+                            text = stringResource(R.string.gallery_rename_current_name, folder.name),
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         val parentPath = folder.parentFile?.absolutePath ?: ""
                         if (parentPath.isNotBlank()) {
                             Text(
-                                text = "위치: $parentPath",
+                                text = stringResource(R.string.gallery_rename_location, parentPath),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -123,7 +128,7 @@ fun RenameFolderDialog(
                         textFieldValue = it
                         errorMessage = null
                     },
-                    label = { Text("새 폴더 이름") },
+                    label = { Text(stringResource(R.string.gallery_new_folder_name)) },
                     singleLine = true,
                     isError = errorMessage != null,
                     supportingText = {
@@ -134,7 +139,7 @@ fun RenameFolderDialog(
                     trailingIcon = {
                         if (textFieldValue.text.isNotEmpty()) {
                             IconButton(onClick = { textFieldValue = TextFieldValue("") }) {
-                                Icon(Icons.Filled.Clear, contentDescription = "지우기")
+                                Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.gallery_cd_clear))
                             }
                         }
                     },
@@ -149,7 +154,7 @@ fun RenameFolderDialog(
                 onClick = {
                     val trimmed = textFieldValue.text.trim()
                     if (trimmed.isEmpty()) {
-                        errorMessage = "폴더 이름을 입력해주세요."
+                        errorMessage = enterNameError
                         return@Button
                     }
                     if (trimmed == folder.name) {
@@ -158,23 +163,23 @@ fun RenameFolderDialog(
                     }
                     val invalidChars = charArrayOf('/', '\\', ':', '*', '?', '"', '<', '>', '|')
                     if (trimmed.any { it in invalidChars }) {
-                        errorMessage = "폴더 이름에 특수문자(/, \\, :, *, ?, \", <, >, |)를 사용할 수 없습니다."
+                        errorMessage = invalidCharsError
                         return@Button
                     }
                     val parent = folder.parentFile
                     if (parent != null && File(parent, trimmed).exists()) {
-                        errorMessage = "이미 같은 이름의 폴더가 존재합니다."
+                        errorMessage = sameNameError
                         return@Button
                     }
                     onConfirm(trimmed)
                 }
             ) {
-                Text("변경")
+                Text(stringResource(R.string.gallery_rename_confirm))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("취소")
+                Text(stringResource(R.string.cancel))
             }
         }
     )

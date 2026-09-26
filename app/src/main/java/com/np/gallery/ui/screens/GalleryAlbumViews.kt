@@ -48,12 +48,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.repeatCount
+import com.np.gallery.R
 import com.np.gallery.ui.GalleryViewModel
 import com.np.gallery.ui.components.AutoResizeText
 import com.np.gallery.ui.components.bounceCombinedClickable
@@ -146,7 +148,7 @@ private fun AlbumsGridView(
 
     if (albums.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("앨범이 없습니다", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.empty_albums), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     } else {
         Box(
@@ -261,14 +263,14 @@ private fun AlbumsGridView(
                                         ) {
                                             Icon(
                                                 Icons.Filled.VisibilityOff,
-                                                contentDescription = "숨김 폴더",
+                                                contentDescription = stringResource(R.string.gallery_cd_hidden_folder),
                                                 tint = Color.White,
                                                 modifier = Modifier.size(10.dp)
                                             )
                                             if (columns < 5) {
                                                 Spacer(modifier = Modifier.width(3.dp))
                                                 Text(
-                                                    text = "숨김",
+                                                    text = stringResource(R.string.gallery_hidden_badge),
                                                     color = Color.White,
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Bold
@@ -329,7 +331,7 @@ private fun AlbumsGridView(
                                 ) {
                                     Icon(
                                         Icons.Filled.CheckCircle,
-                                        contentDescription = "선택됨",
+                                        contentDescription = stringResource(R.string.gallery_cd_selected),
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier
                                             .size(22.dp)
@@ -367,7 +369,7 @@ private fun AlbumsListView(
 ) {
     if (albums.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("앨범이 없습니다", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.empty_albums), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     } else {
         androidx.compose.foundation.lazy.LazyColumn(
@@ -464,7 +466,7 @@ private fun AlbumsListView(
                                         ) {
                                             Icon(
                                                 Icons.Filled.VisibilityOff,
-                                                contentDescription = "숨김",
+                                                contentDescription = stringResource(R.string.gallery_hidden_badge),
                                                 tint = Color.White,
                                                 modifier = Modifier.size(10.dp)
                                             )
@@ -493,7 +495,7 @@ private fun AlbumsListView(
                                     )
                                 }
                                 Text(
-                                    text = "${album.count}개의 항목",
+                                    text = stringResource(R.string.gallery_item_count_long, album.count),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(top = 2.dp)
@@ -523,7 +525,7 @@ private fun AlbumsListView(
                                 ) {
                                     Icon(
                                         Icons.Filled.CheckCircle,
-                                        contentDescription = "선택됨",
+                                        contentDescription = stringResource(R.string.gallery_cd_selected),
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier
                                             .size(24.dp)

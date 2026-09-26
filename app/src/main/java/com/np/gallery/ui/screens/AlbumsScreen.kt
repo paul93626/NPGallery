@@ -37,12 +37,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
+import com.np.gallery.R
 import com.np.gallery.ui.components.AutoResizeText
 import com.np.gallery.model.Album
 import com.np.gallery.model.AlbumViewMode
@@ -63,7 +65,7 @@ fun AlbumsScreen(
             TopAppBar(
                 title = {
                     Text(
-                        "앨범",
+                        stringResource(R.string.tab_album),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                     )
                 },
@@ -84,9 +86,9 @@ fun AlbumsScreen(
                                 Icons.Filled.GridView
                             },
                             contentDescription = if (albumViewMode == AlbumViewMode.GRID) {
-                                "리스트 보기로 전환"
+                                stringResource(R.string.gallery_cd_switch_to_list)
                             } else {
-                                "그리드 보기로 전환"
+                                stringResource(R.string.gallery_cd_switch_to_grid)
                             }
                         )
                     }
@@ -109,7 +111,7 @@ fun AlbumsScreen(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                     )
                     Text(
-                        "표시할 앨범이 없습니다",
+                        stringResource(R.string.gallery_no_albums_to_show),
                         modifier = Modifier.padding(top = 8.dp),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -236,7 +238,7 @@ private fun AlbumGridCard(
                     maxLines = 1
                 )
                 Text(
-                    text = "${album.count}개",
+                    text = stringResource(R.string.gallery_count_short, album.count),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -307,7 +309,7 @@ private fun AlbumListItem(
                     maxLines = 1
                 )
                 Text(
-                    text = "${album.count}개 미디어",
+                    text = stringResource(R.string.gallery_media_count_short, album.count),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
