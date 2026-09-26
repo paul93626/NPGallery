@@ -329,17 +329,8 @@ internal fun GalleryClipboardTopBar(
                         return@Button
                     }
                     vm.executePasteToCurrent(currentTargetDir) { count ->
-                        if (count > 0) {
-                            Toast.makeText(
-                                context,
-                                context.getString(
-                                    if (isMove) R.string.gallery_toast_moved_to else R.string.gallery_toast_copied_to,
-                                    count,
-                                    destDisplayName
-                                ),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        } else {
+                        // 성공은 OperationFeedbackHost의 "N개 이동됨 · 되돌리기" 스낵바가 알려 주므로 실패만 토스트
+                        if (count <= 0) {
                             Toast.makeText(
                                 context,
                                 pasteFailedMsg,

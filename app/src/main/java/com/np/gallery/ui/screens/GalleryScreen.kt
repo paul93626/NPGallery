@@ -293,6 +293,11 @@ fun GalleryScreen(
                     .padding(bottom = 16.dp)
             )
         }
+
+        // 파일 작업 진행률(취소) 카드와 "되돌리기" 스낵바 — 하단 보기 전환 바 위에 표시
+        com.np.gallery.ui.components.OperationFeedbackHost(
+            vm, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp)
+        )
     }
 }
 

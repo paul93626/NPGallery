@@ -273,7 +273,6 @@ private fun GalleryBulkDeleteDialog(vm: GalleryViewModel, state: GalleryScreenSt
     val context = LocalContext.current
     val trashEnabled by vm.trashEnabled.collectAsState()
     val trashRetentionDays by vm.trashRetentionDays.collectAsState()
-    val movedToTrashMsg = stringResource(R.string.gallery_toast_moved_to_trash)
     val deletedPermanentlyMsg = stringResource(R.string.gallery_toast_deleted_permanently)
     AlertDialog(
         onDismissRequest = { state.showBulkDeleteConfirmDialog = false },
@@ -297,11 +296,10 @@ private fun GalleryBulkDeleteDialog(vm: GalleryViewModel, state: GalleryScreenSt
                 onClick = {
                     state.showBulkDeleteConfirmDialog = false
                     vm.requestDeleteSelected()
-                    Toast.makeText(
-                        context,
-                        if (trashEnabled) movedToTrashMsg else deletedPermanentlyMsg,
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    // 휴지통 이동은 OperationFeedbackHost의 "N개 휴지통으로 이동 · 되돌리기" 스낵바가 알린다
+                    if (!trashEnabled) {
+                        Toast.makeText(context, deletedPermanentlyMsg, Toast.LENGTH_SHORT).show()
+                    }
                 }
             ) {
                 Text(
