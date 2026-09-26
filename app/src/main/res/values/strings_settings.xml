@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 설정 화면 공통 -->
+    <string name="settings_cd_back">뒤로가기</string>
+    <string name="settings_cd_collapse">접기</string>
+    <string name="settings_cd_expand">펼치기</string>
+    <string name="settings_cd_selected">선택됨</string>
+    <string name="settings_on">켜짐</string>
+    <string name="settings_off">꺼짐</string>
+    <string name="settings_done">완료</string>
+
+    <!-- 섹션 헤더 -->
+    <string name="settings_section_general">일반</string>
+    <string name="settings_section_general_subtitle">%1$s • 갤러리 배경화면</string>
+    <string name="settings_section_folders">폴더별</string>
+    <string name="settings_section_folders_subtitle">미디어 라이브러리 새로고침 및 숨김 폴더</string>
+    <string name="settings_section_display">보기</string>
+    <string name="settings_section_display_subtitle">날짜별 그룹화 (%1$s)</string>
+    <string name="settings_section_security">보안</string>
+    <string name="settings_section_trash">휴지통</string>
+    <string name="settings_section_trash_subtitle_on">켜짐 (%1$d일 보관 • %2$d개 항목)</string>
+    <string name="settings_section_trash_subtitle_off">꺼짐 (즉시 영구 삭제)</string>
+    <string name="settings_section_slideshow">슬라이드 쇼</string>
+    <string name="settings_section_slideshow_subtitle">%1$d초 간격 재생</string>
+    <string name="settings_section_cache">캐시 설정</string>
+    <string name="settings_section_cache_subtitle">디스크 캐시: %1$s</string>
+    <string name="settings_section_about">이 프로그램은...</string>
+    <string name="settings_section_about_subtitle">NP Gallery v1.2.0 • 오프라인 전용 갤러리</string>
+
+    <!-- 1. 일반 -->
+    <string name="settings_general_palette_title">테마 팔레트</string>
+    <string name="settings_general_palette_desc">선택한 팔레트가 상단 상태바부터 앱 전체에 즉시 반영됩니다.</string>
+    <string name="settings_general_cd_add_diy_palette">DIY 팔레트 추가</string>
+    <string name="settings_general_diy_palette_subtitle">DIY 커스텀 팔레트 • 길게 눌러 삭제</string>
+    <string name="settings_general_app_background_title">갤러리 앱 내 배경화면</string>
+    <string name="settings_general_app_background_desc">QuickPic의 인기 기능: 갤러리 메인 화면 뒷배경으로 표시할 커스텀 사진을 설정합니다.</string>
+    <string name="settings_general_cd_background_preview">배경화면 미리보기</string>
+    <string name="settings_general_overlay_alpha">투명도 오버레이: %1$d%%</string>
+    <string name="settings_general_background_reset_toast">배경화면이 기본값으로 초기화되었습니다.</string>
+    <string name="settings_general_background_reset">기본으로 돌리기</string>
+    <string name="settings_general_default_background_active">현재 기본 배경화면 적용 중</string>
+    <string name="settings_general_default_background_hint">사진 뷰어 메뉴의 [배경화면] 옵션에서 원하는 사진을 앱 배경으로 설정할 수 있습니다.</string>
+    <string name="settings_general_folder_alpha_title">폴더 썸네일 투명도</string>
+    <string name="settings_general_folder_alpha_desc">갤러리 배경화면이 비치도록 폴더 썸네일(그리드 커버 사진)의 투명도를 조절합니다. 내리면 불투명(선명), 올리면 투명(배경 비침)해집니다.</string>
+    <string name="settings_general_transparency_value">투명도: %1$d%%</string>
+    <string name="settings_general_transparency_min" formatted="false">0% (기본 • 불투명)</string>
+    <string name="settings_general_transparency_max" formatted="false">80% (투명 • 배경 비침)</string>
+
+    <!-- 테마 팔레트 (ThemePalette) -->
+    <string name="settings_palette_classic_white_title">클래식 화이트</string>
+    <string name="settings_palette_classic_white_subtitle">깔끔하고 미니멀한 퓨어 화이트</string>
+    <string name="settings_palette_midnight_dark_title">미드나잇 다크</string>
+    <string name="settings_palette_midnight_dark_subtitle">차분하고 세련된 슬레이트 차콜</string>
+    <string name="settings_palette_amoled_black_title">AMOLED 퓨어 블랙</string>
+    <string name="settings_palette_amoled_black_subtitle">배터리 절감 완벽한 #000000 칠흑 블랙</string>
+    <string name="settings_palette_forest_sage_title">포레스트 세이지</string>
+    <string name="settings_palette_forest_sage_subtitle">자연을 담은 편안한 내추럴 세이지 그린</string>
+    <string name="settings_palette_ocean_cobalt_title">오션 코발트</string>
+    <string name="settings_palette_ocean_cobalt_subtitle">모던하고 깊이 있는 청량한 사파이어 블루</string>
+    <string name="settings_palette_rose_sunset_title">로즈 선셋</string>
+    <string name="settings_palette_rose_sunset_subtitle">화사하고 감성적인 로즈 핑크 &amp; 코랄</string>
+    <string name="settings_palette_modern_lavender_title">모던 라벤더</string>
+    <string name="settings_palette_modern_lavender_subtitle">몽환적이고 트렌디한 파스텔 바이올렛</string>
+    <string name="settings_palette_warm_latte_title">웜 라떼 &amp; 베이지</string>
+    <string name="settings_palette_warm_latte_subtitle">따뜻하고 아늑한 카푸치노 &amp; 크림 베이지</string>
+    <string name="settings_palette_titanium_slate_title">티타늄 슬레이트</string>
+    <string name="settings_palette_titanium_slate_subtitle">견고하고 도시적인 메탈릭 모노톤 그레이</string>
+    <string name="settings_palette_sunshine_amber_title">선샤인 앰버</string>
+    <string name="settings_palette_sunshine_amber_subtitle">활기차고 경쾌한 탠저린 오렌지 &amp; 골드</string>
+
+    <!-- 테마 팔레트 선택 다이얼로그 -->
+    <string name="settings_theme_picker_title">테마 팔레트 선택</string>
+    <string name="settings_theme_picker_desc">원하는 감성의 테마를 선택하면 앱 전체에 즉시 적용됩니다.</string>
+
+    <!-- DIY 팔레트 -->
+    <string name="settings_diy_brightness">밝기</string>
+    <string name="settings_diy_default_title">나만의 테마</string>
+    <string name="settings_diy_fallback_title">DIY 팔레트</string>
+    <string name="settings_diy_dialog_title">DIY 팔레트 만들기</string>
+    <string name="settings_diy_palette_name">팔레트 이름</string>
+    <string name="settings_diy_preview_desc">미리보기: 배경과 강조색이 이렇게 표시됩니다.</string>
+    <string name="settings_diy_tab_primary">주요색(1차)</string>
+    <string name="settings_diy_tab_secondary">보조색(2차)</string>
+    <string name="settings_diy_tab_background">배경색</string>
+    <string name="settings_diy_hex_label">HEX 색상 코드 (#RRGGBB)</string>
+    <string name="settings_diy_color_wheel_hint">🎨 컬러휠 터치/드래그하여 색상 선택</string>
+    <string name="settings_diy_presets">추천 색상 바로가기</string>
+    <string name="settings_diy_dark_base_title">다크 테마 기반</string>
+    <string name="settings_diy_dark_base_desc">어두운 텍스트 및 서피스 색상 적용</string>
+    <string name="settings_diy_add_palette">팔레트 추가</string>
+
+    <!-- 인앱 사진 선택기 -->
+    <string name="settings_picker_hidden_shown_toast">숨김 폴더 및 사진이 표시됩니다.</string>
+    <string name="settings_picker_cd_back_to_folders">폴더 목록으로 돌아가기</string>
+    <string name="settings_picker_title_hidden">숨김 폴더 사진 선택</string>
+    <string name="settings_picker_title">배경 사진 선택</string>
+    <string name="settings_picker_all_photos">전체 사진</string>
+    <string name="settings_picker_unhidden_badge">숨김 해제됨</string>
+    <string name="settings_picker_hidden_folder_count">%1$d개의 숨김 폴더</string>
+    <string name="settings_picker_subtitle">폴더를 선택하거나 전체 사진에서 고를 수 있습니다.</string>
+    <string name="settings_picker_select_from_count">%1$d장의 사진 중 선택</string>
+    <string name="settings_picker_hidden_concealed_toast">숨김 파일을 숨겼습니다.</string>
+    <string name="settings_picker_cd_conceal_hidden">숨김 폴더 숨기기</string>
+    <string name="settings_picker_cd_show_hidden">숨김 폴더 표시</string>
+    <string name="settings_picker_empty_gallery">갤러리에 사진이 없습니다.</string>
+    <string name="settings_picker_chip_folders">📁 폴더별 (%1$d개)</string>
+    <string name="settings_picker_chip_hidden">🔒 숨김 폴더 (%1$d개)</string>
+    <string name="settings_picker_chip_all_photos">🖼️ 전체 사진 (%1$d장)</string>
+    <string name="settings_picker_hidden_empty">숨김 폴더에 사진이 없습니다.</string>
+    <string name="settings_picker_photo_count">%1$d장</string>
+    <string name="settings_picker_chip_folder_list">📁 폴더 목록</string>
+    <string name="settings_picker_chip_all">전체 (%1$d)</string>
+    <string name="settings_picker_verified_toast">인증되었습니다. 숨김 폴더 및 사진이 표시됩니다.</string>
+    <string name="settings_picker_cd_hidden_folder">숨김 폴더</string>
+    <string name="settings_picker_hidden_badge">숨김</string>
+
+    <!-- 2. 폴더별 -->
+    <string name="settings_folders_rescan_toast">미디어 라이브러리를 다시 스캔했습니다.</string>
+    <string name="settings_folders_refresh_title">미디어 라이브러리 전체 새로고침</string>
+    <string name="settings_folders_refresh_desc">기기 내 새로 추가되거나 삭제된 사진/동영상을 즉시 동기화합니다.</string>
+    <string name="settings_folders_nomedia_title">폴더 숨김(.nomedia) 관리</string>
+    <string name="settings_folders_nomedia_desc">갤러리 또는 탐색기에서 폴더를 길게 누르면 해당 폴더를 숨기거나 숨김 해제할 수 있습니다. 숨겨진 폴더는 우측 상단 더보기(⋮) 메뉴에서 비밀번호 인증 후 확인할 수 있습니다.</string>
+
+    <!-- 3. 보기 -->
+    <string name="settings_display_group_by_date_title">날짜별 그룹화</string>
+    <string name="settings_display_group_by_date_desc">전체 사진 및 앨범 내에서 \'오늘\', \'어제\', 월별 헤더로 그룹화합니다.</string>
+    <string name="settings_display_duration_badge_title">동영상 재생 시간 배지</string>
+    <string name="settings_display_duration_badge_desc">동영상 파일 썸네일 우측 하단에 재생 시간(예: 01:25)을 항상 표시합니다.</string>
+
+    <!-- 4. 보안 -->
+    <string name="settings_security_pin_set">숨김 모드 PIN 설정됨</string>
+    <string name="settings_security_pin_not_set">PIN 미설정</string>
+    <string name="settings_security_pin_set_desc">이 앱에서 숨김 모드를 켤 때마다 PIN 인증이 필요합니다. 파일 자체는 암호화되지 않아 파일 관리자·PC에서는 보일 수 있습니다.</string>
+    <string name="settings_security_pin_not_set_desc">PIN을 설정하면 이 앱에서 숨김 사진을 표시할 때 PIN을 묻습니다. 파일을 암호화하지는 않습니다.</string>
+    <string name="settings_security_change_password">비밀번호 변경</string>
+    <string name="settings_security_remove_password">비밀번호 해제</string>
+    <string name="settings_security_create_password">숨김 모드 비밀번호 생성</string>
+
+    <!-- 5. 휴지통 -->
+    <string name="settings_trash_enable_title">휴지통 사용</string>
+    <string name="settings_trash_enable_desc">미디어 삭제 시 기기에서 바로 지우지 않고 휴지통에 보관합니다.</string>
+    <string name="settings_trash_retention_title">휴지통 보관 기간</string>
+    <string name="settings_trash_retention_desc">보관 기간이 지난 항목은 휴지통에서 자동으로 영구 삭제됩니다.</string>
+    <string name="settings_trash_retention_days">%1$d일</string>
+    <string name="settings_trash_retention_days_recommended">%1$d일 (권장)</string>
+    <string name="settings_trash_current_items_title">현재 휴지통 항목</string>
+    <string name="settings_trash_current_items_desc">%1$d개의 미디어가 보관 중입니다.</string>
+    <string name="settings_trash_empty">비우기</string>
+    <string name="settings_trash_open">휴지통 열기</string>
+    <string name="settings_trash_disabled_warning">※ 휴지통이 꺼져 있을 때는 미디어 삭제 시 확인 창을 거친 후 복구할 수 없이 기기에서 즉시 영구 삭제됩니다.</string>
+    <string name="settings_all_files_access_title">모든 파일 관리 권한 (저장소)</string>
+    <string name="settings_all_files_access_granted">허용됨 (폴더 이동/삭제/휴지통 원활히 작동)</string>
+    <string name="settings_all_files_access_required">권한 필요 (탭하여 설정에서 허용)</string>
+    <string name="settings_trash_empty_title">휴지통 비우기</string>
+    <string name="settings_trash_empty_confirm_count">휴지통에 보관된 %1$d개의 항목을 영구적으로 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.</string>
+    <string name="settings_trash_emptied_toast">휴지통을 모두 비웠습니다.</string>
+
+    <!-- 휴지통 관리 다이얼로그 -->
+    <string name="settings_trash_dialog_retention_with_system">보관 기간 %1$d일(시스템 휴지통 항목은 30일) 후 자동 영구 삭제됩니다. (%2$d개 항목)</string>
+    <string name="settings_trash_dialog_retention">보관 기간 %1$d일 후 자동 영구 삭제됩니다. (%2$d개 항목)</string>
+    <string name="settings_trash_dialog_empty_state">휴지통이 비어 있습니다.</string>
+    <string name="settings_trash_dialog_days_left">%1$d일 남음</string>
+    <string name="settings_trash_dialog_restored_toast">%1$d개의 항목이 복원되었습니다.</string>
+    <string name="settings_trash_dialog_restore_selected">선택 복원 (%1$d)</string>
+    <string name="settings_trash_dialog_delete_permanently">영구 삭제</string>
+    <string name="settings_trash_dialog_restored_all_toast">모든 항목이 복원되었습니다.</string>
+    <string name="settings_trash_dialog_restore_all">모두 복원</string>
+    <string name="settings_trash_dialog_empty_confirm">휴지통의 모든 항목을 영구적으로 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.</string>
+    <string name="settings_trash_dialog_delete_confirm_title">영구 삭제 확인</string>
+    <string name="settings_trash_dialog_delete_confirm">선택한 %1$d개의 항목을 영구적으로 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.</string>
+    <string name="settings_trash_dialog_deleted_toast">%1$d개 항목이 영구 삭제되었습니다.</string>
+
+    <!-- 6. 슬라이드 쇼 -->
+    <string name="settings_slideshow_interval_title">사진 전환 간격</string>
+    <string name="settings_slideshow_interval_desc">미디어 뷰어에서 슬라이드쇼 실행 시 사진이 자동으로 전환되는 시간입니다.</string>
+    <string name="settings_slideshow_seconds">%1$d초</string>
+    <string name="settings_slideshow_seconds_recommended">%1$d초 (권장 기본값)</string>
+
+    <!-- 6. 캐시 -->
+    <string name="settings_cache_cleared_toast">캐시가 깨끗이 비워졌습니다.</string>
+    <string name="settings_cache_usage_title">디스크 캐시 사용량</string>
+    <string name="settings_cache_usage_desc">고속 로딩을 위한 이미지/동영상 썸네일 캐시입니다.</string>
+    <string name="settings_cache_clear">캐시 비우기</string>
+
+    <!-- 7. 앱 정보 -->
+    <string name="settings_about_tagline">QuickPic 철학을 계승한 초경량 오프라인 갤러리</string>
+    <string name="settings_about_body" formatted="false">• 100% 프라이버시 보호: 인터넷 통신 권한(INTERNET)이 전혀 없는 완전한 오프라인 전용 앱입니다. 사진이나 메타데이터가 외부 서버로 절대 전송되지 않습니다.\n\n• 초경량 &amp; 고성능: 64비트 네이티브 렌더링(arm64-v8a)과 메모리 캐싱으로 수천 장의 고용량 사진도 딜레이 없이 쾌적하게 탐색합니다.\n\n• 강력한 폴더 트리: 실제 파일시스템 물리 디렉토리 계층 탐색(파일관리자+ 스타일)을 완벽 지원합니다.</string>
+
+    <!-- 비밀번호 / 생체 인증 -->
+    <string name="settings_biometric_prompt_title">지문 인증</string>
+    <string name="settings_biometric_prompt_subtitle">지문 센서를 터치하여 숨김 모드를 해제하세요.</string>
+    <string name="settings_biometric_prompt_use_pin">숫자 PIN 입력</string>
+    <string name="settings_biometric_error_generic">지문 인식 오류</string>
+    <string name="settings_biometric_error_mismatch">지문이 일치하지 않습니다. 다시 시도해주세요.</string>
+    <string name="settings_biometric_error_start">생체 인증을 시작할 수 없습니다.</string>
+    <string name="settings_password_create_title">숫자 PIN 비밀번호 설정</string>
+    <string name="settings_password_create_desc">이 앱에서 숨김 파일·폴더를 표시할 때 물어볼 숫자 PIN을 설정하세요.\n파일 자체는 암호화되지 않아 파일 관리자나 PC에서는 보일 수 있습니다.</string>
+    <string name="settings_password_new_pin">새 숫자 PIN</string>
+    <string name="settings_password_digits_only">숫자로만 입력</string>
+    <string name="settings_password_confirm_pin">숫자 PIN 확인</string>
+    <string name="settings_password_error_enter_pin">숫자 PIN을 입력해주세요.</string>
+    <string name="settings_password_error_mismatch">비밀번호가 일치하지 않습니다.</string>
+    <string name="settings_password_error_incorrect">비밀번호가 일치하지 않습니다.</string>
+    <string name="settings_password_create_confirm">비밀번호 설정</string>
+    <string name="settings_password_verify_title">숨김 모드 인증</string>
+    <string name="settings_password_verify_fingerprint">지문으로 바로 인증하기</string>
+    <string name="settings_password_verify_or_pin">또는 숫자 PIN 입력</string>
+    <string name="settings_password_verify_desc">숨김 파일 및 폴더를 표시하려면 숫자 PIN을 입력하세요.</string>
+    <string name="settings_password_pin">숫자 PIN</string>
+    <string name="settings_password_keypad">숫자 키패드</string>
+    <string name="settings_password_change_title">숫자 PIN 변경</string>
+    <string name="settings_password_current_pin">현재 숫자 PIN</string>
+    <string name="settings_password_confirm_new_pin">새 숫자 PIN 확인</string>
+    <string name="settings_password_error_current_mismatch">현재 비밀번호가 일치하지 않습니다.</string>
+    <string name="settings_password_error_enter_new_pin">새 숫자 PIN을 입력해주세요.</string>
+    <string name="settings_password_error_new_mismatch">새 비밀번호가 일치하지 않습니다.</string>
+    <string name="settings_password_change_confirm">변경</string>
+    <string name="settings_password_created_toast">숨김 모드 비밀번호가 설정되었습니다.</string>
+    <string name="settings_password_changed_toast">비밀번호가 성공적으로 변경되었습니다.</string>
+    <string name="settings_password_removed_toast">숨김 모드 비밀번호가 해제되었습니다.</string>
+</resources>

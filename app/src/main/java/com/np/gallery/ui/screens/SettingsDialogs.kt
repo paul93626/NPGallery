@@ -9,7 +9,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import com.np.gallery.R
 import com.np.gallery.ui.GalleryViewModel
 import com.np.gallery.ui.components.ChangePasswordDialog
 import com.np.gallery.ui.components.CreatePasswordDialog
@@ -51,24 +53,24 @@ internal fun SettingsDialogsHost(
     if (showEmptyTrashConfirmDialog) {
         AlertDialog(
             onDismissRequest = onDismissEmptyTrashConfirmDialog,
-            title = { Text("휴지통 비우기", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.settings_trash_empty_title), fontWeight = FontWeight.Bold) },
             text = {
-                Text("휴지통에 보관된 ${trashItems.size}개의 항목을 영구적으로 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.")
+                Text(stringResource(R.string.settings_trash_empty_confirm_count, trashItems.size))
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         onDismissEmptyTrashConfirmDialog()
                         vm.emptyTrash()
-                        Toast.makeText(context, "휴지통을 모두 비웠습니다.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.settings_trash_emptied_toast), Toast.LENGTH_SHORT).show()
                     }
                 ) {
-                    Text("비우기", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.settings_trash_empty), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = onDismissEmptyTrashConfirmDialog) {
-                    Text("취소")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
@@ -81,7 +83,7 @@ internal fun SettingsDialogsHost(
             onPasswordCreated = { hash ->
                 vm.setHiddenPassword(hash)
                 onDismissCreatePasswordDialog()
-                Toast.makeText(context, "숨김 모드 비밀번호가 설정되었습니다.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.settings_password_created_toast), Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -94,7 +96,7 @@ internal fun SettingsDialogsHost(
             onPasswordChanged = { newHash ->
                 vm.setHiddenPassword(newHash)
                 onDismissChangePasswordDialog()
-                Toast.makeText(context, "비밀번호가 성공적으로 변경되었습니다.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.settings_password_changed_toast), Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -108,7 +110,7 @@ internal fun SettingsDialogsHost(
             onSuccess = {
                 vm.removeHiddenPassword()
                 onDismissRemovePasswordDialog()
-                Toast.makeText(context, "숨김 모드 비밀번호가 해제되었습니다.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.settings_password_removed_toast), Toast.LENGTH_SHORT).show()
             }
         )
     }

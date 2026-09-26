@@ -58,10 +58,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import com.np.gallery.R
 import com.np.gallery.ui.GalleryViewModel
 
 /**
@@ -121,13 +123,13 @@ fun SettingsScreen(
             TopAppBar(
                 title = {
                     Text(
-                        "설정",
+                        stringResource(R.string.settings),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로가기")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.settings_cd_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -150,8 +152,8 @@ fun SettingsScreen(
             // ==========================================
             ExpandableSettingsSection(
                 icon = Icons.Filled.Tune,
-                title = "일반",
-                subtitle = "${themePalette.title} • 갤러리 배경화면",
+                title = stringResource(R.string.settings_section_general),
+                subtitle = stringResource(R.string.settings_section_general_subtitle, stringResource(themePalette.titleRes)),
                 isExpanded = expandedSections.contains("general"),
                 onToggle = { toggleSection("general") }
             ) {
@@ -166,8 +168,8 @@ fun SettingsScreen(
             // ==========================================
             ExpandableSettingsSection(
                 icon = Icons.Filled.FolderSpecial,
-                title = "폴더별",
-                subtitle = "미디어 라이브러리 새로고침 및 숨김 폴더",
+                title = stringResource(R.string.settings_section_folders),
+                subtitle = stringResource(R.string.settings_section_folders_subtitle),
                 isExpanded = expandedSections.contains("folders"),
                 onToggle = { toggleSection("folders") }
             ) {
@@ -179,8 +181,11 @@ fun SettingsScreen(
             // ==========================================
             ExpandableSettingsSection(
                 icon = Icons.Filled.Visibility,
-                title = "보기",
-                subtitle = "날짜별 그룹화 (${if (groupByDate) "켜짐" else "꺼짐"})",
+                title = stringResource(R.string.settings_section_display),
+                subtitle = stringResource(
+                    R.string.settings_section_display_subtitle,
+                    stringResource(if (groupByDate) R.string.settings_on else R.string.settings_off)
+                ),
                 isExpanded = expandedSections.contains("display"),
                 onToggle = { toggleSection("display") }
             ) {
@@ -192,8 +197,8 @@ fun SettingsScreen(
             // ==========================================
             ExpandableSettingsSection(
                 icon = Icons.Filled.Security,
-                title = "보안",
-                subtitle = if (hasHiddenPassword) "숨김 모드 PIN 설정됨" else "PIN 미설정",
+                title = stringResource(R.string.settings_section_security),
+                subtitle = stringResource(if (hasHiddenPassword) R.string.settings_security_pin_set else R.string.settings_security_pin_not_set),
                 isExpanded = expandedSections.contains("security"),
                 onToggle = { toggleSection("security") }
             ) {
@@ -210,8 +215,12 @@ fun SettingsScreen(
             // ==========================================
             ExpandableSettingsSection(
                 icon = Icons.Filled.Delete,
-                title = "휴지통",
-                subtitle = if (trashEnabled) "켜짐 (${trashRetentionDays}일 보관 • ${trashItems.size}개 항목)" else "꺼짐 (즉시 영구 삭제)",
+                title = stringResource(R.string.settings_section_trash),
+                subtitle = if (trashEnabled) {
+                    stringResource(R.string.settings_section_trash_subtitle_on, trashRetentionDays, trashItems.size)
+                } else {
+                    stringResource(R.string.settings_section_trash_subtitle_off)
+                },
                 isExpanded = expandedSections.contains("trash"),
                 onToggle = { toggleSection("trash") }
             ) {
@@ -227,8 +236,8 @@ fun SettingsScreen(
             // ==========================================
             ExpandableSettingsSection(
                 icon = Icons.Filled.Slideshow,
-                title = "슬라이드 쇼",
-                subtitle = "${slideshowInterval}초 간격 재생",
+                title = stringResource(R.string.settings_section_slideshow),
+                subtitle = stringResource(R.string.settings_section_slideshow_subtitle, slideshowInterval),
                 isExpanded = expandedSections.contains("slideshow"),
                 onToggle = { toggleSection("slideshow") }
             ) {
@@ -240,8 +249,8 @@ fun SettingsScreen(
             // ==========================================
             ExpandableSettingsSection(
                 icon = Icons.Filled.CleaningServices,
-                title = "캐시 설정",
-                subtitle = "디스크 캐시: ${formatFileSize(cacheSizeBytes)}",
+                title = stringResource(R.string.settings_section_cache),
+                subtitle = stringResource(R.string.settings_section_cache_subtitle, formatFileSize(cacheSizeBytes)),
                 isExpanded = expandedSections.contains("cache"),
                 onToggle = { toggleSection("cache") }
             ) {
@@ -257,8 +266,8 @@ fun SettingsScreen(
             // ==========================================
             ExpandableSettingsSection(
                 icon = Icons.Filled.Info,
-                title = "이 프로그램은...",
-                subtitle = "NP Gallery v1.2.0 • 오프라인 전용 갤러리",
+                title = stringResource(R.string.settings_section_about),
+                subtitle = stringResource(R.string.settings_section_about_subtitle),
                 isExpanded = expandedSections.contains("about"),
                 onToggle = { toggleSection("about") }
             ) {
@@ -358,7 +367,7 @@ private fun ExpandableSettingsSection(
                 )
                 Icon(
                     Icons.Filled.KeyboardArrowDown,
-                    contentDescription = if (isExpanded) "접기" else "펼치기",
+                    contentDescription = stringResource(if (isExpanded) R.string.settings_cd_collapse else R.string.settings_cd_expand),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .size(24.dp)

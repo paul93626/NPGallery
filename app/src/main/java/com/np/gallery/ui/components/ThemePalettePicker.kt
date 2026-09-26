@@ -36,10 +36,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.np.gallery.R
 import com.np.gallery.ui.theme.ThemePalette
 
 /**
@@ -131,7 +133,7 @@ fun ThemePaletteCard(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Default.Check,
-                                contentDescription = "선택됨",
+                                contentDescription = stringResource(R.string.settings_cd_selected),
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(14.dp)
                             )
@@ -144,7 +146,7 @@ fun ThemePaletteCard(
 
             // 테마 이름
             Text(
-                text = palette.title,
+                text = stringResource(palette.titleRes),
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                     fontSize = 14.sp
@@ -156,7 +158,7 @@ fun ThemePaletteCard(
 
             // 테마 설명
             Text(
-                text = palette.subtitle,
+                text = stringResource(palette.subtitleRes),
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -215,7 +217,7 @@ fun ThemePickerDialog(
         },
         title = {
             Text(
-                text = "테마 팔레트 선택",
+                text = stringResource(R.string.settings_theme_picker_title),
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
             )
         },
@@ -226,7 +228,7 @@ fun ThemePickerDialog(
                     .heightIn(max = 420.dp)
             ) {
                 Text(
-                    text = "원하는 감성의 테마를 선택하면 앱 전체에 즉시 적용됩니다.",
+                    text = stringResource(R.string.settings_theme_picker_desc),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 12.dp)
@@ -243,7 +245,7 @@ fun ThemePickerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("완료", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.settings_done), fontWeight = FontWeight.Bold)
             }
         }
     )

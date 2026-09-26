@@ -53,12 +53,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.np.gallery.R
 import com.np.gallery.model.MediaItem
 import com.np.gallery.ui.GalleryViewModel
 import com.np.gallery.ui.components.AutoResizeText
@@ -162,7 +164,7 @@ internal fun InAppPhotoPickerDialog(
             } else {
                 showHiddenInPicker = true
                 folderFilterTab = "HIDDEN"
-                Toast.makeText(context, "숨김 폴더 및 사진이 표시됩니다.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.settings_picker_hidden_shown_toast), Toast.LENGTH_SHORT).show()
             }
         } else {
             folderFilterTab = "HIDDEN"
@@ -199,7 +201,7 @@ internal fun InAppPhotoPickerDialog(
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "폴더 목록으로 돌아가기",
+                                contentDescription = stringResource(R.string.settings_picker_cd_back_to_folders),
                                 tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -219,8 +221,8 @@ internal fun InAppPhotoPickerDialog(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = when (selectedFolder) {
-                                    null -> if (folderFilterTab == "HIDDEN") "숨김 폴더 사진 선택" else "배경 사진 선택"
-                                    "ALL" -> "전체 사진"
+                                    null -> stringResource(if (folderFilterTab == "HIDDEN") R.string.settings_picker_title_hidden else R.string.settings_picker_title)
+                                    "ALL" -> stringResource(R.string.settings_picker_all_photos)
                                     else -> selectedFolder!!
                                 },
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
@@ -233,7 +235,7 @@ internal fun InAppPhotoPickerDialog(
                                     shape = RoundedCornerShape(6.dp)
                                 ) {
                                     Text(
-                                        text = "숨김 해제됨",
+                                        text = stringResource(R.string.settings_picker_unhidden_badge),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
@@ -243,8 +245,12 @@ internal fun InAppPhotoPickerDialog(
                         }
                         Text(
                             text = when (selectedFolder) {
-                                null -> if (folderFilterTab == "HIDDEN") "${hiddenFolderList.size}개의 숨김 폴더" else "폴더를 선택하거나 전체 사진에서 고를 수 있습니다."
-                                else -> "${currentPhotos.size}장의 사진 중 선택"
+                                null -> if (folderFilterTab == "HIDDEN") {
+                                    stringResource(R.string.settings_picker_hidden_folder_count, hiddenFolderList.size)
+                                } else {
+                                    stringResource(R.string.settings_picker_subtitle)
+                                }
+                                else -> stringResource(R.string.settings_picker_select_from_count, currentPhotos.size)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -257,7 +263,7 @@ internal fun InAppPhotoPickerDialog(
                             if (showHiddenInPicker) {
                                 showHiddenInPicker = false
                                 if (folderFilterTab == "HIDDEN") folderFilterTab = "FOLDERS"
-                                Toast.makeText(context, "숨김 파일을 숨겼습니다.", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.settings_picker_hidden_concealed_toast), Toast.LENGTH_SHORT).show()
                             } else {
                                 triggerHiddenUnlock()
                             }
@@ -266,7 +272,7 @@ internal fun InAppPhotoPickerDialog(
                     ) {
                         Icon(
                             imageVector = if (showHiddenInPicker) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                            contentDescription = if (showHiddenInPicker) "숨김 폴더 숨기기" else "숨김 폴더 표시",
+                            contentDescription = stringResource(if (showHiddenInPicker) R.string.settings_picker_cd_conceal_hidden else R.string.settings_picker_cd_show_hidden),
                             tint = if (showHiddenInPicker) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -277,7 +283,7 @@ internal fun InAppPhotoPickerDialog(
                         onClick = onDismiss,
                         modifier = Modifier.size(36.dp)
                     ) {
-                        Icon(Icons.Filled.Close, contentDescription = "닫기")
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close))
                     }
                 }
 
@@ -291,7 +297,7 @@ internal fun InAppPhotoPickerDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            "갤러리에 사진이 없습니다.",
+                            stringResource(R.string.settings_picker_empty_gallery),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -310,7 +316,7 @@ internal fun InAppPhotoPickerDialog(
                         FilterChip(
                             selected = folderFilterTab == "FOLDERS",
                             onClick = { folderFilterTab = "FOLDERS" },
-                            label = { Text("📁 폴더별 (${regularFolderList.size}개)") }
+                            label = { Text(stringResource(R.string.settings_picker_chip_folders, regularFolderList.size)) }
                         )
 
                         // 숨김해제 된 상태일 때만 [🔒 숨김 폴더] 칩 노출
@@ -318,14 +324,14 @@ internal fun InAppPhotoPickerDialog(
                             FilterChip(
                                 selected = folderFilterTab == "HIDDEN",
                                 onClick = { folderFilterTab = "HIDDEN" },
-                                label = { Text("🔒 숨김 폴더 (${hiddenFolderList.size}개)") }
+                                label = { Text(stringResource(R.string.settings_picker_chip_hidden, hiddenFolderList.size)) }
                             )
                         }
 
                         FilterChip(
                             selected = false,
                             onClick = { selectedFolder = "ALL" },
-                            label = { Text("🖼️ 전체 사진 (${pickerPhotos.size}장)") }
+                            label = { Text(stringResource(R.string.settings_picker_chip_all_photos, pickerPhotos.size)) }
                         )
                     }
 
@@ -347,7 +353,7 @@ internal fun InAppPhotoPickerDialog(
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    "숨김 폴더에 사진이 없습니다.",
+                                    stringResource(R.string.settings_picker_hidden_empty),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -364,8 +370,8 @@ internal fun InAppPhotoPickerDialog(
                             if (folderFilterTab != "HIDDEN") {
                                 item {
                                     PickerFolderCard(
-                                        title = "전체 사진",
-                                        countText = "${pickerPhotos.size}장",
+                                        title = stringResource(R.string.settings_picker_all_photos),
+                                        countText = stringResource(R.string.settings_picker_photo_count, pickerPhotos.size),
                                         coverUri = pickerPhotos.firstOrNull()?.uri,
                                         isAllPhotos = true,
                                         isHidden = false,
@@ -378,7 +384,7 @@ internal fun InAppPhotoPickerDialog(
                             items(displayedFolders, key = { it.name }) { folder ->
                                 PickerFolderCard(
                                     title = folder.name,
-                                    countText = "${folder.count}장",
+                                    countText = stringResource(R.string.settings_picker_photo_count, folder.count),
                                     coverUri = folder.coverUri,
                                     isAllPhotos = false,
                                     isHidden = folder.isHidden,
@@ -402,14 +408,14 @@ internal fun InAppPhotoPickerDialog(
                             FilterChip(
                                 selected = false,
                                 onClick = { selectedFolder = null },
-                                label = { Text("📁 폴더 목록") }
+                                label = { Text(stringResource(R.string.settings_picker_chip_folder_list)) }
                             )
                         }
                         item {
                             FilterChip(
                                 selected = selectedFolder == "ALL",
                                 onClick = { selectedFolder = "ALL" },
-                                label = { Text("전체 (${pickerPhotos.size})") }
+                                label = { Text(stringResource(R.string.settings_picker_chip_all, pickerPhotos.size)) }
                             )
                         }
                         val listForChips = if (folderFilterTab == "HIDDEN") hiddenFolderList else folderList
@@ -458,7 +464,7 @@ internal fun InAppPhotoPickerDialog(
                     horizontalArrangement = Arrangement.End
                 ) {
                     OutlinedButton(onClick = onDismiss) {
-                        Text("닫기")
+                        Text(stringResource(R.string.close))
                     }
                 }
             }
@@ -474,7 +480,7 @@ internal fun InAppPhotoPickerDialog(
                     showHiddenInPicker = true
                     folderFilterTab = "HIDDEN"
                     showVerifyPasswordDialog = false
-                    Toast.makeText(context, "인증되었습니다. 숨김 폴더 및 사진이 표시됩니다.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.settings_picker_verified_toast), Toast.LENGTH_SHORT).show()
                 }
             )
         }
@@ -563,13 +569,13 @@ private fun PickerFolderCard(
                         ) {
                             Icon(
                                 Icons.Filled.VisibilityOff,
-                                contentDescription = "숨김 폴더",
+                                contentDescription = stringResource(R.string.settings_picker_cd_hidden_folder),
                                 tint = Color.White,
                                 modifier = Modifier.size(11.dp)
                             )
                             Spacer(modifier = Modifier.width(3.dp))
                             Text(
-                                text = "숨김",
+                                text = stringResource(R.string.settings_picker_hidden_badge),
                                 color = Color.White,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold

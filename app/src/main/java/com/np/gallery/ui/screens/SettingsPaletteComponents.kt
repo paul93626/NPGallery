@@ -47,9 +47,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.np.gallery.R
 import com.np.gallery.model.CustomPalette
 import java.util.UUID
 import kotlin.math.atan2
@@ -269,7 +271,7 @@ private fun ColorWheelPicker(
                 .padding(horizontal = 8.dp)
         ) {
             Text(
-                "밝기",
+                stringResource(R.string.settings_diy_brightness),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.width(32.dp)
@@ -298,7 +300,9 @@ internal fun DiyPaletteDialog(
     onDismiss: () -> Unit,
     onConfirm: (CustomPalette) -> Unit
 ) {
-    var title by remember { mutableStateOf("나만의 테마") }
+    val defaultTitle = stringResource(R.string.settings_diy_default_title)
+    val fallbackTitle = stringResource(R.string.settings_diy_fallback_title)
+    var title by remember { mutableStateOf(defaultTitle) }
     var primaryHex by remember { mutableStateOf("#2563EB") }
     var secondaryHex by remember { mutableStateOf("#38BDF8") }
     var bgHex by remember { mutableStateOf("#F0F7FF") }
@@ -360,7 +364,7 @@ internal fun DiyPaletteDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("DIY 팔레트 만들기", fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.settings_diy_dialog_title), fontWeight = FontWeight.Bold)
         },
         text = {
             Column(
@@ -398,13 +402,13 @@ internal fun DiyPaletteDialog(
                                 modifier = Modifier.size(20.dp)
                             ) {}
                             Text(
-                                text = title.ifBlank { "팔레트 이름" },
+                                text = title.ifBlank { stringResource(R.string.settings_diy_palette_name) },
                                 fontWeight = FontWeight.Bold,
                                 color = CustomPalette.parseHexColor(primaryHex)
                             )
                         }
                         Text(
-                            text = "미리보기: 배경과 강조색이 이렇게 표시됩니다.",
+                            text = stringResource(R.string.settings_diy_preview_desc),
                             fontSize = 12.sp,
                             color = if (isDark) Color.White.copy(alpha = 0.8f) else Color.Black.copy(alpha = 0.7f)
                         )
@@ -415,7 +419,7 @@ internal fun DiyPaletteDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("팔레트 이름") },
+                    label = { Text(stringResource(R.string.settings_diy_palette_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -425,17 +429,17 @@ internal fun DiyPaletteDialog(
                     Tab(
                         selected = selectedTargetTab == 0,
                         onClick = { selectedTargetTab = 0 },
-                        text = { Text("주요색(1차)", fontSize = 12.sp, fontWeight = if (selectedTargetTab == 0) FontWeight.Bold else FontWeight.Normal) }
+                        text = { Text(stringResource(R.string.settings_diy_tab_primary), fontSize = 12.sp, fontWeight = if (selectedTargetTab == 0) FontWeight.Bold else FontWeight.Normal) }
                     )
                     Tab(
                         selected = selectedTargetTab == 1,
                         onClick = { selectedTargetTab = 1 },
-                        text = { Text("보조색(2차)", fontSize = 12.sp, fontWeight = if (selectedTargetTab == 1) FontWeight.Bold else FontWeight.Normal) }
+                        text = { Text(stringResource(R.string.settings_diy_tab_secondary), fontSize = 12.sp, fontWeight = if (selectedTargetTab == 1) FontWeight.Bold else FontWeight.Normal) }
                     )
                     Tab(
                         selected = selectedTargetTab == 2,
                         onClick = { selectedTargetTab = 2 },
-                        text = { Text("배경색", fontSize = 12.sp, fontWeight = if (selectedTargetTab == 2) FontWeight.Bold else FontWeight.Normal) }
+                        text = { Text(stringResource(R.string.settings_diy_tab_background), fontSize = 12.sp, fontWeight = if (selectedTargetTab == 2) FontWeight.Bold else FontWeight.Normal) }
                     )
                 }
 
@@ -448,7 +452,7 @@ internal fun DiyPaletteDialog(
                     OutlinedTextField(
                         value = currentHex,
                         onValueChange = { updateCurrentColorFromHex(it) },
-                        label = { Text("HEX 색상 코드 (#RRGGBB)") },
+                        label = { Text(stringResource(R.string.settings_diy_hex_label)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -462,7 +466,7 @@ internal fun DiyPaletteDialog(
 
                 // 5. 원형 컬러휠 (Color Wheel) 및 밝기 슬라이더
                 Text(
-                    "🎨 컬러휠 터치/드래그하여 색상 선택",
+                    stringResource(R.string.settings_diy_color_wheel_hint),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
@@ -478,7 +482,7 @@ internal fun DiyPaletteDialog(
 
                 // 6. 추천 프리셋 색상 (원터치 빠른 선택)
                 Text(
-                    "추천 색상 바로가기",
+                    stringResource(R.string.settings_diy_presets),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -514,8 +518,8 @@ internal fun DiyPaletteDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column {
-                        Text("다크 테마 기반", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        Text("어두운 텍스트 및 서피스 색상 적용", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.settings_diy_dark_base_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.settings_diy_dark_base_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(
                         checked = isDark,
@@ -529,7 +533,7 @@ internal fun DiyPaletteDialog(
                 onClick = {
                     val newPalette = CustomPalette(
                         id = "diy_${UUID.randomUUID().toString().take(8)}",
-                        title = title.ifBlank { "DIY 팔레트" },
+                        title = title.ifBlank { fallbackTitle },
                         primaryColorHex = primaryHex.ifBlank { "#2563EB" },
                         secondaryColorHex = secondaryHex.ifBlank { "#38BDF8" },
                         backgroundColorHex = bgHex.ifBlank { "#F0F7FF" },
@@ -538,12 +542,12 @@ internal fun DiyPaletteDialog(
                     onConfirm(newPalette)
                 }
             ) {
-                Text("팔레트 추가", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.settings_diy_add_palette), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("취소")
+                Text(stringResource(R.string.cancel))
             }
         }
     )
