@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 상태바 투명은 코드(Edge-to-Edge)에서 처리하므로 테마는 최소 유지 -->
+    <style name="Theme.NP_Gallery" parent="Theme.Material3.DayNight.NoActionBar" />
+</resources>

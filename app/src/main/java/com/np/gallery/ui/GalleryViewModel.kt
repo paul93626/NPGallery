@@ -1,0 +1,1716 @@
+package com.np.gallery.ui
+
+import android.app.Application
+import android.app.RecoverableSecurityException
+import android.content.Context
+import android.content.IntentSender
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.np.gallery.data.MediaRepository
+import com.np.gallery.model.Album
+import com.np.gallery.model.AlbumViewMode
+import com.np.gallery.model.MediaConstants
+import com.np.gallery.model.MediaItem
+import com.np.gallery.model.PendingDeleteOperation
+import com.np.gallery.model.FolderSortOrder
+import com.np.gallery.model.CustomPalette
+import com.np.gallery.model.SortOrder
+import org.json.JSONArray
+import org.json.JSONObject
+import com.np.gallery.ui.theme.ThemePalette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+enum class ClipboardOp {
+    MOVE, COPY
+}
+
+data class ClipboardState(
+    val op: ClipboardOp,
+    val mediaItems: List<MediaItem>,
+    val folderPaths: List<String>
+) {
+    val totalCount: Int get() = mediaItems.size + folderPaths.size
+}
+
+// 갤러리 화면 상태/액션 담당
+class GalleryViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val prefs =
+        application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val repository = MediaRepository(application.applicationContext)
+    private val trashManager = com.np.gallery.data.TrashManager(application.applicationContext)
+
+    val trashEnabled = MutableStateFlow(trashManager.isTrashEnabled())
+    val trashRetentionDays = MutableStateFlow(trashManager.getRetentionDays())
+    private val _trashItems = MutableStateFlow<List<com.np.gallery.data.TrashItem>>(emptyList())
+    val trashItems: StateFlow<List<com.np.gallery.data.TrashItem>> = _trashItems.asStateFlow()
+
+    private val _items = MutableStateFlow<List<MediaItem>>(emptyList())
+    val items: StateFlow<List<MediaItem>> = _items.asStateFlow()
+
+    private val _albums = MutableStateFlow<List<Album>>(emptyList())
+    val albums: StateFlow<List<Album>> = _albums.asStateFlow()
+
+    // 검색어 / 앨범 필터 / 정렬 상태
+    val query = MutableStateFlow("")
+    val albumFilter = MutableStateFlow<String?>(null)
+    val mimeTypeFilter = MutableStateFlow<String?>(null)
+
+    fun setMimeTypeFilter(filter: String?) {
+        mimeTypeFilter.value = filter
+    }
+    // 정렬 상태 & 숨김 파일 표시 상태
+    val sortOrder = MutableStateFlow(loadSort())
+    val showHidden = MutableStateFlow(loadShowHidden())
+    val hasHiddenPassword = MutableStateFlow(prefs.contains(KEY_HIDDEN_PASSWORD))
+
+    // QP Gallery 시그니처: 앱 내 커스텀 배경화면 및 투명도 설정
+    val appBackgroundUri = MutableStateFlow(prefs.getString(KEY_APP_BACKGROUND_URI, null))
+    val appBackgroundAlpha = MutableStateFlow(prefs.getFloat(KEY_APP_BACKGROUND_ALPHA, 0.25f))
+    val appBackgroundScale = MutableStateFlow(prefs.getFloat(KEY_APP_BG_SCALE, 1f))
+    val appBackgroundOffsetX = MutableStateFlow(prefs.getFloat(KEY_APP_BG_OFFSET_X, 0f))
+    val appBackgroundOffsetY = MutableStateFlow(prefs.getFloat(KEY_APP_BG_OFFSET_Y, 0f))
+    val folderCardAlpha = MutableStateFlow(prefs.getFloat(KEY_FOLDER_CARD_ALPHA, 1.0f))
+
+    // 표시 설정 (영속화)
+    val columns = MutableStateFlow(loadColumns())
+    val themePalette = MutableStateFlow(loadThemePalette())
+    val darkTheme = MutableStateFlow<Boolean?>(loadTheme())
+    val amoledDark = MutableStateFlow(loadAmoledDark())
+    val groupByDate = MutableStateFlow(loadGroupByDate())
+    // 보기 모드 (폴더 그리드, 폴더 목록, 폴더 탐색기, 전체 타임라인)
+    val viewMode = MutableStateFlow(loadViewMode())
+    val albumViewMode = MutableStateFlow(loadAlbumViewMode())
+    val slideshowIntervalSeconds = MutableStateFlow(loadSlideshowInterval())
+
+    // 폴더 뷰 전용 정렬 기준 (사진 내부 정렬과 독립적)
+    val folderSortOrder = MutableStateFlow(loadFolderSort())
+
+    // 폴더 정렬이 반영된 앨범 목록 (derive from _albums + folderSortOrder)
+    val sortedAlbums: StateFlow<List<Album>> = combine(
+        _albums, folderSortOrder
+    ) { albums, sort ->
+        when (sort) {
+            FolderSortOrder.NAME -> albums.sortedBy { it.name.lowercase() }
+            FolderSortOrder.NAME_DESC -> albums.sortedByDescending { it.name.lowercase() }
+            FolderSortOrder.NEWEST -> albums // albumsOf 에서 이미 최신 기준으로 정렬됨
+            FolderSortOrder.COUNT_DESC -> albums.sortedByDescending { it.count }
+            FolderSortOrder.COUNT_ASC -> albums.sortedBy { it.count }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    // DIY 커스텀 팔레트 목록 및 현재 활성 커스텀 팔레트
+    val customPalettes = MutableStateFlow(loadCustomPalettes())
+    val activeCustomPalette = MutableStateFlow(loadActiveCustomPalette())
+
+    // 계층형 폴더 트리
+    private val _folderTree = MutableStateFlow<List<com.np.gallery.model.FolderNode>>(emptyList())
+    val folderTree: StateFlow<List<com.np.gallery.model.FolderNode>> = _folderTree.asStateFlow()
+
+    // 폴더 탐색기(Explorer) 현재 탐색 경로 (null이면 최상위 루트)
+    val currentExplorerPath = MutableStateFlow<String?>(null)
+
+    // 파일관리자+ 스타일 계층형 폴더 트리 상태
+    val treeExpandedPaths = MutableStateFlow<Set<String>>(emptySet())
+    val selectedTreeFolder = MutableStateFlow<com.np.gallery.model.FolderNode?>(null)
+    val explorerViewType = MutableStateFlow(loadExplorerViewType()) // "browser" (디렉토리 탐색기 - 기본) 또는 "tree" (폴더 트리)
+
+    // 파일시스템 기반 평탄화된 트리 노드 목록 (사진 유무와 무관한 실제 물리 폴더 계층)
+    val flattenedTreeNodes: StateFlow<List<com.np.gallery.model.FolderNode>> = combine(
+        _items, showHidden, treeExpandedPaths
+    ) { items, hidden, expanded ->
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            repository.buildFlattenedTree(items, hidden, expanded)
+        }
+    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    // 즐겨찾기 (ID Set)
+    private val _favorites = MutableStateFlow<Set<Long>>(loadFavorites())
+    val favorites: StateFlow<Set<Long>> = _favorites.asStateFlow()
+
+    // 다중 선택 상태 (미디어 파일 및 폴더)
+    private val _selection = MutableStateFlow<Set<Long>>(emptySet())
+    val selection: StateFlow<Set<Long>> = _selection.asStateFlow()
+
+    private val _selectedFolders = MutableStateFlow<Set<String>>(emptySet())
+    val selectedFolders: StateFlow<Set<String>> = _selectedFolders.asStateFlow()
+
+    // 탐색기(Explorer)에서 조회된 미디어 캐시 (선택/이동/삭제 시 ID 매핑 보장)
+    val explorerMediaCache = java.util.concurrent.ConcurrentHashMap<Long, MediaItem>()
+
+    // 탐색기 실시간 갱신 트리거 (파일 이동/삭제/커버 변경 시 탐색기 0ms 갱신 보장)
+    val explorerRefreshTrigger = MutableStateFlow(0L)
+
+    fun refreshCurrentExplorer() {
+        explorerRefreshTrigger.value = System.currentTimeMillis()
+    }
+
+    // 클립보드 상태 (상단 바 이동/붙여넣기)
+    private val _clipboard = MutableStateFlow<ClipboardState?>(null)
+    val clipboard: StateFlow<ClipboardState?> = _clipboard.asStateFlow()
+
+    // --- '모든 파일 접근'(MANAGE_EXTERNAL_STORAGE) 권한: 필요한 기능을 쓸 때만 요청 ---
+    // 보기·공유·삭제·휴지통은 이 권한 없이 동작한다(Android 11+는 시스템 확인 창 사용).
+    // 파일/폴더를 직접 옮기거나 이름을 바꾸거나 .nomedia를 만드는 기능만 이 권한이 필요하다.
+    private val _allFilesAccessRequest = MutableStateFlow<String?>(null)
+    val allFilesAccessRequest: StateFlow<String?> = _allFilesAccessRequest.asStateFlow()
+
+    fun dismissAllFilesAccessRequest() {
+        _allFilesAccessRequest.value = null
+    }
+
+    fun hasAllFilesAccess(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
+
+    /** 권한이 없으면 안내 다이얼로그를 띄우고 false. [feature]는 다이얼로그에 표시할 기능 이름. */
+    fun requireAllFilesAccess(feature: String): Boolean {
+        if (hasAllFilesAccess()) return true
+        _allFilesAccessRequest.value = feature
+        return false
+    }
+
+    // 첫 load()가 끝나기 전까지 true: 첫 프레임에 빈 목록으로 탐색기를 계산·표시하는 일을 막음
+    private val _isLoading = MutableStateFlow(true)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    // P1-9: 삭제 승인 작업을 immutable snapshot으로 관리
+    private val _pendingDeleteOp = MutableStateFlow<PendingDeleteOperation?>(null)
+    val pendingDeleteOp: StateFlow<PendingDeleteOperation?> = _pendingDeleteOp.asStateFlow()
+
+    // 하위 호환용 pendingDeleteSender
+    val pendingDeleteSender: StateFlow<IntentSender?> = _pendingDeleteOp
+        .map { it?.intentSender }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    // 진행 중인 삭제 작업 가드 (동시/중복 요청 방지)
+    private val _isDeleteInProgress = MutableStateFlow(false)
+    val isDeleteInProgress: StateFlow<Boolean> = _isDeleteInProgress.asStateFlow()
+
+    internal fun setPendingDeleteOpForTesting(op: PendingDeleteOperation?) {
+        _pendingDeleteOp.value = op
+        _isDeleteInProgress.value = (op != null)
+    }
+
+    fun onDeleteConfirmed(operationId: String) {
+        val op = _pendingDeleteOp.value
+        if (op == null || op.id != operationId) return
+        _pendingDeleteOp.value = null // 즉시 폐기
+        val folders = op.folderPaths
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                // P0-1: 오직 모든 파일이 성공적으로 삭제/이동된 경우에만,
+                // 그리고 실제로 비어 있는 디렉터리만 아래에서 위로 제거 (deleteRecursively 절대 금지!)
+                for (fPath in folders) {
+                    val dir = File(fPath)
+                    if (dir.exists() && dir.isDirectory) {
+                        deleteEmptyDirectoriesBottomUp(dir)
+                    }
+                }
+            } finally {
+                load()
+                loadTrash()
+                refreshCurrentExplorer()
+                _isDeleteInProgress.value = false
+            }
+        }
+        clearSelection()
+    }
+
+    fun onDeleteCancelled(operationId: String) {
+        val op = _pendingDeleteOp.value
+        if (op != null && op.id == operationId) {
+            _pendingDeleteOp.value = null // 즉시 폐기
+        }
+        _isDeleteInProgress.value = false
+        load()
+        refreshCurrentExplorer()
+    }
+
+    fun consumeDeleteOperation(operationId: String) {
+        val op = _pendingDeleteOp.value
+        if (op != null && op.id == operationId) {
+            _pendingDeleteOp.value = null
+        }
+        _isDeleteInProgress.value = false
+    }
+
+    fun onDeleteConfirmed() {
+        val op = _pendingDeleteOp.value ?: return
+        onDeleteConfirmed(op.id)
+    }
+
+    fun onDeleteCancelled() {
+        val op = _pendingDeleteOp.value ?: return
+        onDeleteCancelled(op.id)
+    }
+
+    fun consumeDeleteSender() {
+        val op = _pendingDeleteOp.value
+        if (op != null) {
+            onDeleteCancelled(op.id)
+        } else {
+            _pendingDeleteOp.value = null
+            _isDeleteInProgress.value = false
+        }
+    }
+
+    // 폴더별 커스텀 대표 커버 설정/조회
+    fun setCustomFolderCover(folderPath: String, coverUri: String?) {
+        repository.setCustomFolderCover(folderPath, coverUri)
+        load()
+        refreshCurrentExplorer()
+    }
+
+    fun hasCustomFolderCover(folderPath: String): Boolean {
+        return repository.hasCustomFolderCover(folderPath)
+    }
+
+    // 뷰어 전용 스코프 미디어 목록 (현재 열린 특정 폴더에 국한하여 스와이프 지원)
+    val currentViewerItems = MutableStateFlow<List<MediaItem>?>(null)
+
+    // 뷰어 진입 시 스와이프 범위 목록을 계산한다. 폴더를 직접 읽을 수 있어 IO에서 실행(메인 스레드 정지 방지).
+    suspend fun prepareViewer(initialMediaId: Long): List<MediaItem> = withContext(Dispatchers.IO) {
+        val result = run {
+            val displayed = getCurrentlyDisplayedItems()
+            if (displayed.any { it.id == initialMediaId }) return@run displayed
+
+            // 현재 표시 목록에 없다면, 해당 미디어가 위치한 물리 폴더의 사진들로만 스코프 한정 (다른 폴더 미디어 노출 방지)
+            val item = _items.value.find { it.id == initialMediaId } ?: explorerMediaCache[initialMediaId]
+            val parent = item?.fullPath?.takeIf { it.isNotBlank() }?.let { File(it).parentFile }
+            if (parent != null && parent.exists()) {
+                val inDir = getMediaInPhysicalDir(parent)
+                if (inDir.isNotEmpty()) return@run inDir
+            }
+            if (item != null) return@run listOf(item)
+            visibleItems.value
+        }
+        currentViewerItems.value = result
+        result
+    }
+
+    fun clearViewerItems() {
+        currentViewerItems.value = null
+    }
+
+    // items + 검색어 + 앨범필터 + 정렬 + MIME타입필터 조합
+    val visibleItems: StateFlow<List<MediaItem>> = combine(
+        _items, query, albumFilter, sortOrder, mimeTypeFilter
+    ) { list, q, filter, sort, mimeReq ->
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            var out = list
+            // 앨범 필터: Album.key(폴더 절대경로, 경로가 없으면 버킷명)로 매칭
+            if (!filter.isNullOrEmpty()) {
+                out = if (filter.startsWith("/")) {
+                    out.filter { repository.getDirectoryPath(it) == filter }
+                } else {
+                    out.filter { it.bucketName.ifBlank { "기타" } == filter }
+                }
+            }
+            // 검색어 필터 (파일명 기준)
+            if (q.isNotBlank()) {
+                out = out.filter { it.displayName.contains(q, ignoreCase = true) }
+            }
+            // MIME 타입 필터 (외부 앱 피커 모드 연동: image/*, video/* 등)
+            val mime = mimeReq?.trim()?.lowercase()
+            if (!mime.isNullOrBlank() && mime != "*/*") {
+                if (mime == "image/*") {
+                    out = out.filter { !it.isVideo }
+                } else if (mime == "video/*") {
+                    out = out.filter { it.isVideo }
+                } else if (mime.startsWith("image/")) {
+                    out = out.filter { !it.isVideo && it.mimeType.lowercase() == mime }
+                } else if (mime.startsWith("video/")) {
+                    out = out.filter { it.isVideo && it.mimeType.lowercase() == mime }
+                }
+            }
+            // 정렬
+            when (sort) {
+                SortOrder.NEWEST -> out.sortedByDescending { it.dateTaken }
+                SortOrder.OLDEST -> out.sortedBy { it.dateTaken }
+                SortOrder.NAME -> out.sortedBy { it.displayName.lowercase() }
+                SortOrder.NAME_DESC -> out.sortedByDescending { it.displayName.lowercase() }
+                SortOrder.SIZE -> out.sortedByDescending { it.size }
+                SortOrder.SIZE_ASC -> out.sortedBy { it.size }
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    // 타임라인 날짜별 그룹핑 (예: "오늘", "어제", "2024년 5월", "2024년 4월")
+    val timelineItems: StateFlow<Map<String, List<MediaItem>>> = combine(
+        visibleItems, groupByDate
+    ) { list, isGrouped ->
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            if (!isGrouped) {
+                if (list.isEmpty()) emptyMap() else mapOf("전체" to list)
+            } else {
+                groupItemsByDate(list)
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
+
+    // 즐겨찾기된 아이템 목록
+    val favoriteItems: StateFlow<List<MediaItem>> = combine(
+        _items, _favorites
+    ) { allItems, favs ->
+        allItems.filter { it.id in favs }
+    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    init {
+        loadTrash()
+        viewModelScope.launch(Dispatchers.IO) {
+            // 첫 로드가 끝난 뒤에 재스캔: 시작 시 IO 경쟁과 진행 중인 첫 load() 취소·재시작을 피함
+            _isLoading.first { !it }
+            try {
+                val resolved = repository.retryPendingScans()
+                if (resolved > 0) {
+                    load()
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    private var loadJob: kotlinx.coroutines.Job? = null
+    private val loadGeneration = AtomicLong(0L)
+
+    // 전체 다시 읽기 (세대 번호 기반 동시성 제어로 stale 결과 및 조기 로딩 종료 방지)
+    fun load() {
+        val currentGen = loadGeneration.incrementAndGet()
+        loadJob?.cancel()
+        _isLoading.value = true
+        loadJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val currentSort = sortOrder.value
+                val currentShowHidden = showHidden.value
+                val result = repository.queryImages(currentSort, currentShowHidden)
+
+                // 최신 세대 요청이고 현재 코루틴이 여전히 유효한 경우에만 상태 업데이트
+                if (currentGen == loadGeneration.get() && isActive) {
+                    applyPendingFavorites(result)
+                    val albums = repository.albumsOf(result, currentShowHidden)
+                    val tree = repository.buildFolderTree(result)
+                    _items.value = result
+                    _albums.value = albums
+                    _folderTree.value = tree
+                }
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                // 이전 코루틴 취소 정상 무시
+            } catch (e: Exception) {
+                // 기타 예외 처리
+            } finally {
+                // 최신 세대 요청인 경우에만 로딩 상태를 false로 전환
+                if (currentGen == loadGeneration.get()) {
+                    _isLoading.value = false
+                }
+            }
+        }
+    }
+
+
+    fun setViewMode(mode: com.np.gallery.model.ViewMode) {
+        clearSelection()
+        viewMode.value = mode
+        prefs.edit().putString(KEY_VIEW_MODE, mode.name).apply()
+    }
+
+    fun setExplorerPath(path: String?) {
+        clearSelection()
+        currentExplorerPath.value = path
+    }
+
+    fun navigateExplorerUp() {
+        clearSelection()
+        val current = currentExplorerPath.value ?: return
+        if (!current.contains('/')) {
+            currentExplorerPath.value = null
+        } else {
+            currentExplorerPath.value = current.substringBeforeLast('/')
+        }
+    }
+
+    fun toggleTreeFolder(path: String) {
+        val current = treeExpandedPaths.value.toMutableSet()
+        if (current.contains(path)) {
+            current.remove(path)
+        } else {
+            current.add(path)
+        }
+        treeExpandedPaths.value = current
+    }
+
+    fun selectTreeFolder(node: com.np.gallery.model.FolderNode?) {
+        clearSelection()
+        selectedTreeFolder.value = node
+    }
+
+    fun collapseAllTree() {
+        treeExpandedPaths.value = emptySet()
+    }
+
+    fun setExplorerViewType(type: String) {
+        explorerViewType.value = type
+        prefs.edit().putString(KEY_EXPLORER_VIEW_TYPE, type).apply()
+    }
+
+    fun getStorageRoot(): File {
+        return repository.getStorageRoot()
+    }
+
+    fun getPhysicalSubFolders(parentDir: File): List<com.np.gallery.model.FolderNode> {
+        return repository.getPhysicalSubFolders(parentDir, showHidden.value, _items.value)
+    }
+
+    fun getMediaInPhysicalDir(dir: File): List<MediaItem> {
+        val list = repository.getMediaInPhysicalDir(dir, _items.value, showHidden.value)
+        list.forEach { explorerMediaCache[it.id] = it }
+        return list
+    }
+
+    // 탐색기 화면이 표시 중인 폴더와 그 미디어 (UI가 IO에서 계산해 알려줌)
+    private val explorerDisplayed = MutableStateFlow<Pair<String, List<MediaItem>>?>(null)
+
+    fun publishExplorerMedia(dir: File, media: List<MediaItem>) {
+        explorerDisplayed.value = dir.absolutePath to media
+    }
+
+    fun setQuery(q: String) {
+        query.value = q
+    }
+
+    fun setAlbumFilter(name: String?) {
+        clearSelection()
+        albumFilter.value = name
+    }
+
+    // albumFilter(Album.key) -> 화면 제목용 폴더 이름
+    fun albumTitle(key: String?): String? =
+        key?.let { if (it.startsWith("/")) it.trimEnd('/').substringAfterLast('/') else it }
+
+    // 정렬 변경 + 저장 (목록 재조회 없이 visibleItems가 자동 반영)
+    fun setSort(s: SortOrder) {
+        sortOrder.value = s
+        prefs.edit().putString(KEY_SORT, s.name).apply()
+    }
+
+    // 폴더 뷰 정렬 변경 + 저장
+    fun setFolderSort(s: FolderSortOrder) {
+        folderSortOrder.value = s
+        prefs.edit().putString(KEY_FOLDER_SORT, s.name).apply()
+    }
+
+    // 커스텀 팔레트 활성화 (기존 ThemePalette 선택 해제)
+    fun setCustomPalette(palette: CustomPalette) {
+        activeCustomPalette.value = palette
+        prefs.edit().putString(KEY_ACTIVE_CUSTOM_PALETTE, palette.id).apply()
+    }
+
+    // 커스텀 팔레트 비활성화 (일반 ThemePalette로 복귀)
+    fun clearCustomPalette() {
+        activeCustomPalette.value = null
+        prefs.edit().remove(KEY_ACTIVE_CUSTOM_PALETTE).apply()
+    }
+
+    // 커스텀 팔레트 추가
+    fun addCustomPalette(palette: CustomPalette) {
+        val updated = customPalettes.value.toMutableList()
+        updated.add(palette)
+        customPalettes.value = updated
+        saveCustomPalettes(updated)
+        // 새로 추가된 팔레트 즉시 활성화
+        setCustomPalette(palette)
+    }
+
+    // 커스텀 팔레트 삭제
+    fun deleteCustomPalette(paletteId: String) {
+        val updated = customPalettes.value.filter { it.id != paletteId }
+        customPalettes.value = updated
+        saveCustomPalettes(updated)
+        if (activeCustomPalette.value?.id == paletteId) {
+            clearCustomPalette()
+        }
+    }
+
+
+    fun setColumns(c: Int) {
+        val v = c.coerceIn(2, 6)
+        columns.value = v
+        prefs.edit().putInt(KEY_COLUMNS, v).apply()
+    }
+
+    fun setThemePalette(palette: ThemePalette) {
+        themePalette.value = palette
+        // 일반 팔레트 선택 시 커스텀 팔레트 비활성화
+        clearCustomPalette()
+        prefs.edit().putString(KEY_THEME_PALETTE, palette.id).apply()
+        when {
+            palette.isLightOnly -> {
+                setTheme(false)
+                setAmoledDark(false)
+            }
+            palette == ThemePalette.MIDNIGHT_DARK -> {
+                setTheme(true)
+                setAmoledDark(false)
+            }
+            palette == ThemePalette.AMOLED_BLACK -> {
+                setTheme(true)
+                setAmoledDark(true)
+            }
+        }
+    }
+
+    // null = 시스템 설정 따름
+    fun setTheme(b: Boolean?) {
+        darkTheme.value = b
+        val e = prefs.edit()
+        if (b == null) e.remove(KEY_THEME) else e.putBoolean(KEY_THEME, b)
+        e.apply()
+    }
+
+    fun setAmoledDark(enabled: Boolean) {
+        amoledDark.value = enabled
+        prefs.edit().putBoolean(KEY_AMOLED_DARK, enabled).apply()
+    }
+
+    fun setGroupByDate(enabled: Boolean) {
+        groupByDate.value = enabled
+        prefs.edit().putBoolean(KEY_GROUP_BY_DATE, enabled).apply()
+    }
+
+    fun setAlbumViewMode(mode: AlbumViewMode) {
+        albumViewMode.value = mode
+        prefs.edit().putString(KEY_ALBUM_VIEW_MODE, mode.name).apply()
+    }
+
+    fun setSlideshowIntervalSeconds(seconds: Int) {
+        val valid = if (seconds in listOf(2, 3, 5)) seconds else 3
+        slideshowIntervalSeconds.value = valid
+        prefs.edit().putInt(KEY_SLIDESHOW_INTERVAL, valid).apply()
+    }
+
+    fun toggleShowHidden() {
+        val next = !showHidden.value
+        setShowHidden(next)
+    }
+
+    fun setShowHidden(show: Boolean) {
+        showHidden.value = show
+        prefs.edit().putBoolean(KEY_SHOW_HIDDEN, show).apply()
+        load()
+    }
+
+    fun getHiddenPasswordHash(): String? {
+        return prefs.getString(KEY_HIDDEN_PASSWORD, null)
+    }
+
+    fun setHiddenPassword(hash: String) {
+        prefs.edit().putString(KEY_HIDDEN_PASSWORD, hash).apply()
+        hasHiddenPassword.value = true
+    }
+
+    fun removeHiddenPassword() {
+        prefs.edit().remove(KEY_HIDDEN_PASSWORD).apply()
+        hasHiddenPassword.value = false
+    }
+
+    fun setAppBackground(
+        uri: String?,
+        alpha: Float = appBackgroundAlpha.value,
+        scale: Float = appBackgroundScale.value,
+        offsetX: Float = appBackgroundOffsetX.value,
+        offsetY: Float = appBackgroundOffsetY.value
+    ) {
+        appBackgroundUri.value = uri
+        appBackgroundAlpha.value = alpha
+        appBackgroundScale.value = scale
+        appBackgroundOffsetX.value = offsetX
+        appBackgroundOffsetY.value = offsetY
+        val e = prefs.edit()
+        if (uri == null) {
+            e.remove(KEY_APP_BACKGROUND_URI)
+            e.remove(KEY_APP_BG_SCALE)
+            e.remove(KEY_APP_BG_OFFSET_X)
+            e.remove(KEY_APP_BG_OFFSET_Y)
+        } else {
+            e.putString(KEY_APP_BACKGROUND_URI, uri)
+            e.putFloat(KEY_APP_BG_SCALE, scale)
+            e.putFloat(KEY_APP_BG_OFFSET_X, offsetX)
+            e.putFloat(KEY_APP_BG_OFFSET_Y, offsetY)
+        }
+        e.putFloat(KEY_APP_BACKGROUND_ALPHA, alpha)
+        e.apply()
+    }
+
+    fun setAppBackgroundTransform(scale: Float, offsetX: Float, offsetY: Float) {
+        appBackgroundScale.value = scale
+        appBackgroundOffsetX.value = offsetX
+        appBackgroundOffsetY.value = offsetY
+        prefs.edit()
+            .putFloat(KEY_APP_BG_SCALE, scale)
+            .putFloat(KEY_APP_BG_OFFSET_X, offsetX)
+            .putFloat(KEY_APP_BG_OFFSET_Y, offsetY)
+            .apply()
+    }
+
+    fun setFolderCardAlpha(alpha: Float) {
+        folderCardAlpha.value = alpha
+        prefs.edit().putFloat(KEY_FOLDER_CARD_ALPHA, alpha).apply()
+    }
+
+    fun setAppBackgroundAlpha(alpha: Float) {
+        appBackgroundAlpha.value = alpha
+        prefs.edit().putFloat(KEY_APP_BACKGROUND_ALPHA, alpha).apply()
+    }
+
+    fun clearAppBackground() {
+        setAppBackground(null, alpha = 0.25f, scale = 1f, offsetX = 0f, offsetY = 0f)
+    }
+
+    fun hideFolder(folderPath: String) {
+        if (!requireAllFilesAccess("폴더 숨기기")) return
+        viewModelScope.launch {
+            repository.hideFolder(folderPath)
+            load()
+        }
+    }
+
+    fun unhideFolder(folderPath: String) {
+        if (!requireAllFilesAccess("폴더 숨김 해제")) return
+        viewModelScope.launch {
+            repository.unhideFolder(folderPath)
+            load()
+        }
+    }
+
+
+    fun toggleSelect(id: Long) {
+        _selection.update { cur ->
+            if (cur.contains(id)) cur - id else cur + id
+        }
+    }
+
+    fun toggleSelectFolder(path: String) {
+        _selectedFolders.update { cur ->
+            if (cur.contains(path)) cur - path else cur + path
+        }
+    }
+
+    fun isFolderSelected(path: String): Boolean = _selectedFolders.value.contains(path)
+
+    fun clearSelection() {
+        _selection.value = emptySet()
+        _selectedFolders.value = emptySet()
+    }
+
+    // 주어진 경로 또는 버킷명으로부터 실제 폴더 File 객체를 해석합니다.
+    fun resolveFolder(pathOrName: String): File? {
+        val f = File(pathOrName)
+        if (f.exists() && f.isDirectory) return f
+        val album = _albums.value.find { it.name == pathOrName || it.folderPath == pathOrName }
+        if (album != null && album.folderPath.isNotBlank()) {
+            val af = File(album.folderPath)
+            if (af.exists() && af.isDirectory) return af
+        }
+        val media = _items.value.find { it.bucketName == pathOrName }
+        if (media != null && media.fullPath.isNotBlank()) {
+            val parent = File(media.fullPath).parentFile
+            if (parent != null && parent.exists() && parent.isDirectory) return parent
+        }
+        return null
+    }
+
+    // 폴더 이름 변경
+    fun renameFolder(folderPath: String, newName: String, onResult: (Boolean, String) -> Unit) {
+        if (!requireAllFilesAccess("폴더 이름 변경")) return
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val result = repository.renameFolder(folderPath, newName)
+                result.fold(
+                    onSuccess = { newPath ->
+                        clearSelection()
+                        val oldName = File(folderPath).name
+                        val oldAbs = File(folderPath).absolutePath
+                        when (albumFilter.value) {
+                            oldAbs -> setAlbumFilter(newPath)
+                            oldName -> setAlbumFilter(newName)
+                        }
+                        remapFavoritePaths(oldAbs, newPath)
+                        load()
+                        refreshCurrentExplorer()
+                        onResult(true, newPath)
+                        // 미디어스캐너 비동기 인덱싱 완료 보장을 위한 2차 갱신
+                        kotlinx.coroutines.delay(600)
+                        load()
+                        refreshCurrentExplorer()
+                    },
+                    onFailure = { err ->
+                        onResult(false, err.message ?: "폴더 이름 변경에 실패했습니다.")
+                    }
+                )
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    fun getSelectedMediaItems(): List<MediaItem> {
+        val ids = _selection.value
+        if (ids.isEmpty()) return emptyList()
+        val allKnown = mutableMapOf<Long, MediaItem>()
+        _items.value.forEach { allKnown[it.id] = it }
+        // explorerMediaCache에는 탐색기에서 표시된 모든 파일이 캐시됨
+        explorerMediaCache.forEach { (k, v) -> allKnown[k] = v }
+        currentViewerItems.value?.forEach { allKnown[it.id] = it }
+        return ids.mapNotNull { allKnown[it] }
+    }
+
+
+    // 클립보드: 이동 대기 (권한이 없으면 false — 호출 측은 안내 토스트를 띄우지 않음)
+    fun startMoveSelection(): Boolean {
+        if (!requireAllFilesAccess("파일 이동")) return false
+        val selectedMedia = getSelectedMediaItems()
+        val selectedDirs = _selectedFolders.value.toList()
+        if (selectedMedia.isNotEmpty() || selectedDirs.isNotEmpty()) {
+            _clipboard.value = ClipboardState(
+                op = ClipboardOp.MOVE,
+                mediaItems = selectedMedia,
+                folderPaths = selectedDirs
+            )
+            clearSelection()
+            return true
+        }
+        return false
+    }
+
+    // 클립보드: 복사 대기
+    fun startCopySelection(): Boolean {
+        if (!requireAllFilesAccess("파일 복사")) return false
+        val selectedMedia = getSelectedMediaItems()
+        val selectedDirs = _selectedFolders.value.toList()
+        if (selectedMedia.isNotEmpty() || selectedDirs.isNotEmpty()) {
+            _clipboard.value = ClipboardState(
+                op = ClipboardOp.COPY,
+                mediaItems = selectedMedia,
+                folderPaths = selectedDirs
+            )
+            clearSelection()
+            return true
+        }
+        return false
+    }
+
+    fun cancelClipboard() {
+        _clipboard.value = null
+    }
+
+    // 현재 디렉토리에 붙여넣기(이동 또는 복사) 실행
+    fun executePasteToCurrent(targetDir: File, onDone: (Int) -> Unit) {
+        if (!requireAllFilesAccess("붙여넣기")) return
+        val state = _clipboard.value ?: run {
+            onDone(0)
+            return
+        }
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                var count = 0
+                if (state.op == ClipboardOp.MOVE) {
+                    if (state.mediaItems.isNotEmpty()) {
+                        val actualMoveItems = state.mediaItems.filter { item ->
+                            val p = File(item.fullPath).parentFile
+                            p == null || p.absolutePath != targetDir.absolutePath
+                        }
+                        if (actualMoveItems.isNotEmpty()) {
+                            val moveResult = repository.moveMediaItems(actualMoveItems, targetDir)
+                            rememberMovedFavorites(moveResult)
+                            val movedCount = moveResult.successCount
+                            count += movedCount
+                            if (movedCount > 0) {
+                                val movedIds = moveResult.successfulItems.map { it.id }.toSet()
+                                val movedPaths = moveResult.successfulItems.map { it.fullPath }.filter { it.isNotBlank() }.toSet()
+                                _items.update { cur -> cur.filterNot { it.id in movedIds || it.fullPath in movedPaths } }
+                                currentViewerItems.update { list -> list?.filterNot { it.id in movedIds || it.fullPath in movedPaths } }
+                                movedIds.forEach { explorerMediaCache.remove(it) }
+                            }
+                        }
+                    }
+                    if (state.folderPaths.isNotEmpty()) {
+                        val actualMoveFolders = state.folderPaths.filter { path ->
+                            val f = File(path)
+                            f.parentFile?.absolutePath != targetDir.absolutePath && f.absolutePath != targetDir.absolutePath
+                        }
+                        if (actualMoveFolders.isNotEmpty()) {
+                            val folderResult = repository.moveFolders(actualMoveFolders, targetDir)
+                            for (r in folderResult.results) {
+                                val target = r.targetPath
+                                if (r.isSuccess && target != null) remapFavoritePaths(File(r.item).absolutePath, target)
+                            }
+                            count += folderResult.successCount
+                        }
+                    }
+                } else {
+                    if (state.mediaItems.isNotEmpty()) {
+                        count += repository.copyMediaItems(state.mediaItems, targetDir).successCount
+                    }
+                    if (state.folderPaths.isNotEmpty()) {
+                        count += repository.copyFolders(state.folderPaths, targetDir)
+                    }
+                }
+                _clipboard.value = null
+                load()
+                refreshCurrentExplorer()
+                onDone(count)
+                // 삼성 One UI 미디어스캐너 비동기 인덱싱 완료 보장을 위한 2차 재동기화
+                kotlinx.coroutines.delay(600)
+                load()
+                refreshCurrentExplorer()
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    /**
+     * 현재 사용자가 화면에서 보고 있는 폴더/위치의 미디어 목록만 반환합니다.
+     * - 앨범 상세 보기: 해당 앨범 미디어만
+     * - 탐색기(브라우저): 현재 진입한 특정 폴더 직속 미디어만 (전체 갤러리 미디어 제외)
+     * - 폴더 트리: 선택된 특정 트리 폴더 미디어만
+     * - 타임라인(모든 사진): 전체 미디어
+     */
+    fun getCurrentlyDisplayedItems(): List<MediaItem> {
+        val filter = albumFilter.value
+        if (!filter.isNullOrEmpty()) {
+            return visibleItems.value
+        }
+
+        if (viewMode.value == com.np.gallery.model.ViewMode.EXPLORER) {
+            val targetDir = if (explorerViewType.value == "tree") {
+                val node = selectedTreeFolder.value ?: return emptyList()
+                File(node.absolutePath)
+            } else {
+                val root = getStorageRoot()
+                val currentPath = currentExplorerPath.value
+                if (currentPath.isNullOrBlank()) root else File(root, currentPath)
+            }
+            // 탐색기 화면이 이미 IO에서 읽어 둔 목록을 우선 사용 (메인 스레드에서 폴더를 다시 읽지 않음)
+            explorerDisplayed.value?.let { (dir, media) ->
+                if (dir == targetDir.absolutePath) return media
+            }
+            return getMediaInPhysicalDir(targetDir)
+        }
+
+        if (viewMode.value == com.np.gallery.model.ViewMode.TIMELINE) {
+            return visibleItems.value
+        }
+
+        return emptyList()
+    }
+
+    // 현재 보고 있는 화면/폴더의 항목만 전체 선택 (다른 폴더 미디어 침범 원천 방지)
+    fun selectAllVisible() {
+        val displayed = getCurrentlyDisplayedItems()
+        if (displayed.isEmpty()) return
+        val displayedIds = displayed.map { it.id }.toSet()
+
+        // 이미 현재 폴더 항목들이 모두 선택되어 있으면 선택 해제(토글), 아니면 현재 폴더 항목들만 선택
+        if (_selection.value == displayedIds) {
+            _selection.value = emptySet()
+        } else {
+            _selection.value = displayedIds
+        }
+    }
+
+    // 선택 항목 삭제 (초고속 Optimistic UI 반영)
+    fun requestDeleteSelected() {
+        val ids = _selection.value
+        val folderPaths = _selectedFolders.value.toList()
+        if (ids.isEmpty() && folderPaths.isEmpty()) return
+        if (_isDeleteInProgress.value || _pendingDeleteOp.value != null) return
+        val targetItems = getSelectedMediaItems()
+
+        // 1. Optimistic UI: 화면에서 0ms 즉시 제거 & 선택 해제
+        if (ids.isNotEmpty()) {
+            val targetPaths = targetItems.map { it.fullPath }.filter { it.isNotBlank() }.toSet()
+            _items.update { cur -> cur.filterNot { it.id in ids || (it.fullPath.isNotBlank() && it.fullPath in targetPaths) } }
+            currentViewerItems.update { list -> list?.filterNot { it.id in ids || (it.fullPath.isNotBlank() && it.fullPath in targetPaths) } }
+            ids.forEach { explorerMediaCache.remove(it) }
+        }
+        clearSelection()
+        _albums.value = repository.albumsOf(_items.value, showHidden.value)
+        _folderTree.value = repository.buildFolderTree(_items.value)
+        refreshCurrentExplorer()
+
+        // 2. 백그라운드 처리: 미디어 파일 및 폴더 삭제
+        _isDeleteInProgress.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val hasAllFilesAccess = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    Environment.isExternalStorageManager()
+                } else {
+                    true
+                }
+
+                val allTargetItems = targetItems.toMutableList()
+                val scopedStorageFolderUris = mutableListOf<Uri>()
+
+                if (trashEnabled.value && useSystemTrash()) {
+                    // '모든 파일 접근' 권한이 없는 Android 11+: 시스템 휴지통으로 보냄 (사용자 확인 창 1회)
+                    for (path in folderPaths) {
+                        val dir = File(path)
+                        if (dir.exists() && dir.isDirectory) {
+                            scopedStorageFolderUris.addAll(repository.queryMediaUrisInDirectory(dir.absolutePath))
+                        }
+                    }
+                    val uris = (allTargetItems.map { it.uri }.filter { it.scheme == "content" } + scopedStorageFolderUris).distinct()
+                    val sender = repository.createTrashRequest(uris, trash = true)
+                    if (sender != null) {
+                        _pendingDeleteOp.value = PendingDeleteOperation(
+                            uris = uris,
+                            folderPaths = folderPaths,
+                            mediaItems = allTargetItems,
+                            isTrash = true,
+                            intentSender = sender
+                        )
+                        return@launch
+                    }
+                    load()
+                    refreshCurrentExplorer()
+                } else if (trashEnabled.value) {
+                    var totalFailures = 0
+                    for (path in folderPaths) {
+                        val dir = File(path)
+                        if (dir.exists() && dir.isDirectory) {
+                            val files = dir.walkTopDown().filter { it.isFile && MediaConstants.isSupported(it.extension) }.toList()
+                            var allFolderFilesSucceeded = true
+                            if (files.isNotEmpty()) {
+                                val mediaItems = files.map { file ->
+                                    MediaItem(
+                                        id = file.absolutePath.hashCode().toLong(),
+                                        uri = Uri.fromFile(file),
+                                        displayName = file.name,
+                                        dateTaken = file.lastModified(),
+                                        width = 0, height = 0,
+                                        size = file.length(),
+                                        bucketName = dir.name,
+                                        mimeType = MediaConstants.getMimeType(file.extension),
+                                        isVideo = MediaConstants.isVideo(file.extension),
+                                        orientation = 0,
+                                        fullPath = file.absolutePath,
+                                        relativePath = dir.name
+                                    )
+                                }
+                                val trashResult = trashManager.moveToTrash(mediaItems)
+                                if (!trashResult.isAllSuccess) {
+                                    allFolderFilesSucceeded = false
+                                    totalFailures += trashResult.failureCount
+                                }
+                            }
+                            // P0-1: 모든 대상 파일의 휴지통 보관이 성공한 경우에만 비어 있는 디렉터리를 아래에서 위로 제거
+                            // 미디어가 아닌 파일이 있으면 deleteEmptyDirectoriesBottomUp이 폴더를 삭제하지 않고 보존함
+                            if (allFolderFilesSucceeded) {
+                                deleteEmptyDirectoriesBottomUp(dir)
+                            }
+                        }
+                    }
+
+                    if (allTargetItems.isNotEmpty()) {
+                        val batchResult = trashManager.moveToTrash(allTargetItems)
+                        if (!batchResult.isAllSuccess) {
+                            totalFailures += batchResult.failureCount
+                        }
+                    }
+
+                    if (totalFailures > 0) {
+                        withContext(Dispatchers.Main) {
+                            android.widget.Toast.makeText(
+                                getApplication(),
+                                "${totalFailures}개 항목을 휴지통으로 이동하지 못했습니다.",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                    loadTrash()
+                    load()
+                    refreshCurrentExplorer()
+                } else {
+                    // 영구 삭제 모드
+                    if (hasAllFilesAccess) {
+                        val resolver = getApplication<Application>().contentResolver
+                        for (path in folderPaths) {
+                            val dir = File(path)
+                            if (dir.exists() && dir.isDirectory) {
+                                val files = dir.walkTopDown().filter { it.isFile && MediaConstants.isSupported(it.extension) }.toList()
+                                for (file in files) {
+                                    try { file.setWritable(true); file.delete() } catch (_: Exception) {}
+                                    try {
+                                        resolver.delete(
+                                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                                            "${MediaStore.MediaColumns.DATA} = ?",
+                                            arrayOf(file.absolutePath)
+                                        )
+                                    } catch (_: Exception) {}
+                                    try {
+                                        resolver.delete(
+                                            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                                            "${MediaStore.MediaColumns.DATA} = ?",
+                                            arrayOf(file.absolutePath)
+                                        )
+                                    } catch (_: Exception) {}
+                                }
+                                // 실제로 비어 있는 디렉터리만 아래에서 위로 안전하게 제거 (deleteRecursively 금지)
+                                deleteEmptyDirectoriesBottomUp(dir)
+                            }
+                        }
+                        if (allTargetItems.isNotEmpty()) {
+                            repository.deleteMediaItems(allTargetItems)
+                        }
+                        load()
+                        refreshCurrentExplorer()
+                    } else {
+                        // Scoped Storage: OS 삭제 다이얼로그 요청
+                        for (path in folderPaths) {
+                            val dir = File(path)
+                            if (dir.exists() && dir.isDirectory) {
+                                val urisInDir = repository.queryMediaUrisInDirectory(dir.absolutePath)
+                                scopedStorageFolderUris.addAll(urisInDir)
+                            }
+                        }
+
+                        val urisToDelete = (allTargetItems.map { it.uri } + scopedStorageFolderUris).distinct()
+                        if (urisToDelete.isNotEmpty()) {
+                            val intentSender = repository.delete(urisToDelete)
+                            if (intentSender != null) {
+                                val op = PendingDeleteOperation(
+                                    uris = urisToDelete,
+                                    folderPaths = folderPaths,
+                                    mediaItems = allTargetItems,
+                                    isTrash = false,
+                                    intentSender = intentSender
+                                )
+                                _pendingDeleteOp.value = op
+                                return@launch
+                            } else {
+                                for (p in folderPaths) {
+                                    val dir = File(p)
+                                    if (dir.exists() && dir.isDirectory) {
+                                        deleteEmptyDirectoriesBottomUp(dir)
+                                    }
+                                }
+                                load()
+                                refreshCurrentExplorer()
+                            }
+                        } else {
+                            // P1-9: URI 조회 결과가 비었다고 폴더를 임의로 직접 삭제하지 않음 (조회 실패와 실제 빈 폴더 구분)
+                            for (p in folderPaths) {
+                                val dir = File(p)
+                                if (dir.exists() && dir.isDirectory) {
+                                    val children = dir.listFiles()
+                                    if (children != null && children.isEmpty()) {
+                                        try { dir.delete() } catch (_: Exception) {}
+                                    }
+                                }
+                            }
+                            load()
+                            refreshCurrentExplorer()
+                        }
+                    }
+                }
+            } catch (e: SecurityException) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && e is RecoverableSecurityException) {
+                    val sender = e.userAction.actionIntent.intentSender
+                    val op = PendingDeleteOperation(
+                        uris = targetItems.map { it.uri },
+                        folderPaths = folderPaths,
+                        mediaItems = targetItems,
+                        isTrash = false,
+                        intentSender = sender
+                    )
+                    _pendingDeleteOp.value = op
+                    return@launch
+                } else {
+                    load()
+                    refreshCurrentExplorer()
+                }
+            } catch (e: Exception) {
+                load()
+                refreshCurrentExplorer()
+            } finally {
+                if (_pendingDeleteOp.value == null) {
+                    _isDeleteInProgress.value = false
+                }
+            }
+        }
+    }
+
+    // 선택 항목 다른 폴더로 이동
+    fun moveSelectedItems(targetDir: java.io.File, onDone: (Int) -> Unit) {
+        if (!requireAllFilesAccess("파일 이동")) return
+        val selectedMedia = getSelectedMediaItems()
+        if (selectedMedia.isEmpty()) {
+            onDone(0)
+            return
+        }
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val moveResult = repository.moveMediaItems(selectedMedia, targetDir)
+                rememberMovedFavorites(moveResult)
+                val movedCount = moveResult.successCount
+                val movedIds = moveResult.successfulItems.map { it.id }.toSet()
+                _items.update { cur -> cur.filterNot { it.id in movedIds } }
+                currentViewerItems.update { list -> list?.filterNot { it.id in movedIds } }
+                movedIds.forEach { explorerMediaCache.remove(it) }
+                _selection.update { cur -> cur - movedIds }
+                load()
+                onDone(movedCount)
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    // 선택 항목 다른 폴더로 복사
+    fun copySelectedItems(targetDir: java.io.File, onDone: (Int) -> Unit) {
+        if (!requireAllFilesAccess("파일 복사")) return
+        val selectedMedia = getSelectedMediaItems()
+        if (selectedMedia.isEmpty()) {
+            onDone(0)
+            return
+        }
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val copyResult = repository.copyMediaItems(selectedMedia, targetDir)
+                clearSelection()
+                load()
+                onDone(copyResult.successCount)
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    // 새 앨범(폴더) 생성 및 선택 항목 이동
+    fun createNewAlbum(targetDir: File, moveSelected: Boolean, onDone: (Boolean) -> Unit) {
+        if (!requireAllFilesAccess(if (moveSelected) "새 폴더로 이동" else "새 폴더 만들기")) return
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                if (!targetDir.exists()) {
+                    targetDir.mkdirs()
+                }
+                if (moveSelected && _selection.value.isNotEmpty()) {
+                    val selectedMedia = getSelectedMediaItems()
+                    if (selectedMedia.isNotEmpty()) {
+                        val moveResult = repository.moveMediaItems(selectedMedia, targetDir)
+                        rememberMovedFavorites(moveResult)
+                        val movedIds = moveResult.successfulItems.map { it.id }.toSet()
+                        _items.update { cur -> cur.filterNot { it.id in movedIds } }
+                        currentViewerItems.update { list -> list?.filterNot { it.id in movedIds } }
+                        movedIds.forEach { explorerMediaCache.remove(it) }
+                        _selection.update { cur -> cur - movedIds }
+                    }
+                    if (_selection.value.isEmpty()) {
+                        clearSelection()
+                    }
+                }
+                load()
+                onDone(true)
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onDone(false)
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    // 디스크 캐시 용량 계산 (바이트)
+    fun getDiskCacheSize(): Long {
+        val context = getApplication<Application>()
+        var totalSize = 0L
+        totalSize += getFolderSize(context.cacheDir)
+        context.externalCacheDir?.let {
+            totalSize += getFolderSize(it)
+        }
+        return totalSize
+    }
+
+    private fun getFolderSize(dir: File?): Long {
+        if (dir == null || !dir.exists()) return 0L
+        var size = 0L
+        dir.listFiles()?.forEach { file ->
+            size += if (file.isDirectory) getFolderSize(file) else file.length()
+        }
+        return size
+    }
+
+    // 디스크 캐시 비우기
+    fun clearDiskCache(onDone: () -> Unit) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val context = getApplication<Application>()
+            try {
+                context.cacheDir.listFiles()?.forEach { file ->
+                    file.deleteRecursively()
+                }
+                context.externalCacheDir?.listFiles()?.forEach { file ->
+                    file.deleteRecursively()
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                onDone()
+            }
+        }
+    }
+
+    // 즐겨찾기 토글
+    fun toggleFavorite(id: Long) {
+        _favorites.update { cur ->
+            val updated = if (cur.contains(id)) cur - id else cur + id
+            saveFavorites(updated)
+            updated
+        }
+    }
+
+    fun isFavorite(id: Long): Boolean = _favorites.value.contains(id)
+
+    // --- 이동/이름변경 후 즐겨찾기 유지 ---
+    // 즐겨찾기는 MediaStore ID로 저장되는데, 파일을 옮기면 새 ID가 발급돼 즐겨찾기가 사라졌다.
+    // 옮기기 직전에 새 경로를 기억해 두고, 다음 load()에서 그 경로의 새 ID로 다시 등록한다.
+    private val pendingFavoritePaths = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    private fun rememberMovedFavorites(result: com.np.gallery.model.BatchOperationResult<MediaItem>) {
+        val favs = _favorites.value
+        val movedFavIds = mutableSetOf<Long>()
+        for (r in result.results) {
+            val target = r.targetPath
+            if (r.isSuccess && target != null && r.item.id in favs) {
+                pendingFavoritePaths.add(target)
+                movedFavIds.add(r.item.id)
+            }
+        }
+        if (movedFavIds.isNotEmpty()) {
+            _favorites.update { cur -> (cur - movedFavIds).also { saveFavorites(it) } }
+        }
+    }
+
+    // 폴더 단위 이동/이름변경: oldDir 아래 즐겨찾기 파일들의 새 경로를 기억
+    private fun remapFavoritePaths(oldDir: String, newDir: String) {
+        val favs = _favorites.value
+        if (favs.isEmpty()) return
+        val oldPrefix = oldDir.trimEnd('/') + "/"
+        val newPrefix = newDir.trimEnd('/') + "/"
+        val movedFavIds = mutableSetOf<Long>()
+        for (item in _items.value) {
+            if (item.id in favs && item.fullPath.startsWith(oldPrefix)) {
+                pendingFavoritePaths.add(newPrefix + item.fullPath.removePrefix(oldPrefix))
+                movedFavIds.add(item.id)
+            }
+        }
+        if (movedFavIds.isNotEmpty()) {
+            _favorites.update { cur -> (cur - movedFavIds).also { saveFavorites(it) } }
+        }
+    }
+
+    private fun applyPendingFavorites(items: List<MediaItem>) {
+        if (pendingFavoritePaths.isEmpty()) return
+        val resolved = mutableSetOf<Long>()
+        synchronized(pendingFavoritePaths) {
+            for (item in items) {
+                if (item.fullPath.isNotBlank() && pendingFavoritePaths.remove(item.fullPath)) {
+                    resolved.add(item.id)
+                }
+            }
+        }
+        if (resolved.isNotEmpty()) {
+            _favorites.update { cur -> (cur + resolved).also { saveFavorites(it) } }
+        }
+    }
+
+    fun deleteSingle(id: Long) {
+        val allKnown = mutableMapOf<Long, MediaItem>()
+        _items.value.forEach { allKnown[it.id] = it }
+        explorerMediaCache.forEach { (k, v) -> allKnown[k] = v }
+        getCurrentlyDisplayedItems().forEach { allKnown[it.id] = it }
+        currentViewerItems.value?.forEach { allKnown[it.id] = it }
+        val item = allKnown[id] ?: return
+
+        if (_isDeleteInProgress.value || _pendingDeleteOp.value != null) return
+
+        // 1. Optimistic UI: 화면에서 0ms 즉시 제거
+        val path = item.fullPath
+        _items.update { cur -> cur.filterNot { it.id == id || (path.isNotBlank() && it.fullPath == path) } }
+        currentViewerItems.update { list -> list?.filterNot { it.id == id || (path.isNotBlank() && it.fullPath == path) } }
+        explorerMediaCache.remove(id)
+        _albums.value = repository.albumsOf(_items.value, showHidden.value)
+        _folderTree.value = repository.buildFolderTree(_items.value)
+        refreshCurrentExplorer()
+
+        // 2. 백그라운드 처리: 휴지통 ON이면 휴지통 이동, OFF면 영구 삭제
+        _isDeleteInProgress.value = true
+        viewModelScope.launch {
+            try {
+                if (trashEnabled.value && useSystemTrash() && item.uri.scheme == "content") {
+                    // '모든 파일 접근' 권한 없이 Android 11+ 시스템 휴지통 사용
+                    val sender = repository.createTrashRequest(listOf(item.uri), trash = true)
+                    if (sender != null) {
+                        _pendingDeleteOp.value = PendingDeleteOperation(
+                            uris = listOf(item.uri),
+                            folderPaths = emptyList(),
+                            mediaItems = listOf(item),
+                            isTrash = true,
+                            intentSender = sender
+                        )
+                        return@launch
+                    }
+                    load()
+                    refreshCurrentExplorer()
+                } else if (trashEnabled.value) {
+                    val result = trashManager.moveToTrash(listOf(item))
+                    if (result.isAllSuccess) {
+                        loadTrash()
+                    } else {
+                        withContext(Dispatchers.Main) {
+                            android.widget.Toast.makeText(getApplication(), "휴지통 이동에 실패했습니다.", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    load()
+                    refreshCurrentExplorer()
+                } else {
+                    val intentSender = repository.deleteMediaItems(listOf(item))
+                    if (intentSender != null) {
+                        val op = PendingDeleteOperation(
+                            uris = listOf(item.uri),
+                            folderPaths = emptyList(),
+                            mediaItems = listOf(item),
+                            isTrash = false,
+                            intentSender = intentSender
+                        )
+                        _pendingDeleteOp.value = op
+                        return@launch
+                    }
+                    load()
+                    refreshCurrentExplorer()
+                }
+            } catch (e: SecurityException) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && e is RecoverableSecurityException) {
+                    val sender = e.userAction.actionIntent.intentSender
+                    val op = PendingDeleteOperation(
+                        uris = listOf(item.uri),
+                        folderPaths = emptyList(),
+                        mediaItems = listOf(item),
+                        isTrash = false,
+                        intentSender = sender
+                    )
+                    _pendingDeleteOp.value = op
+                    return@launch
+                } else {
+                    load()
+                    refreshCurrentExplorer()
+                }
+            } catch (e: Exception) {
+                load()
+                refreshCurrentExplorer()
+            } finally {
+                if (_pendingDeleteOp.value == null) {
+                    _isDeleteInProgress.value = false
+                }
+            }
+        }
+    }
+
+    // --- 휴지통(Trash) 관련 메서드 ---
+    fun loadTrash() {
+        viewModelScope.launch {
+            _trashItems.value = trashManager.getTrashItems()
+        }
+    }
+
+    fun setTrashEnabled(enabled: Boolean) {
+        trashManager.setTrashEnabled(enabled)
+        trashEnabled.value = enabled
+    }
+
+    fun setTrashRetentionDays(days: Int) {
+        trashManager.setRetentionDays(days)
+        trashRetentionDays.value = days
+    }
+
+    fun restoreTrashItems(items: List<com.np.gallery.data.TrashItem>) {
+        val (systemItems, appItems) = items.partition { it.isSystem }
+        viewModelScope.launch {
+            if (appItems.isNotEmpty()) trashManager.restoreFromTrash(appItems)
+            if (systemItems.isNotEmpty()) {
+                requestSystemTrashAction(systemItems) { uris -> repository.createTrashRequest(uris, trash = false) }
+            }
+            loadTrash()
+            load()
+        }
+    }
+
+    fun deleteTrashItemsPermanently(items: List<com.np.gallery.data.TrashItem>) {
+        val (systemItems, appItems) = items.partition { it.isSystem }
+        viewModelScope.launch {
+            if (appItems.isNotEmpty()) trashManager.deletePermanently(appItems)
+            if (systemItems.isNotEmpty()) {
+                requestSystemTrashAction(systemItems) { uris -> repository.createDeleteRequest(uris) }
+            }
+            loadTrash()
+        }
+    }
+
+    fun emptyTrash() {
+        val systemItems = _trashItems.value.filter { it.isSystem }
+        viewModelScope.launch {
+            trashManager.emptyTrash()
+            if (systemItems.isNotEmpty()) {
+                requestSystemTrashAction(systemItems) { uris -> repository.createDeleteRequest(uris) }
+            }
+            loadTrash()
+        }
+    }
+
+    // 시스템 휴지통 항목 복원/영구삭제는 시스템 확인 창이 필요 → 기존 삭제 승인 흐름(pendingDeleteOp)으로 실행
+    private fun requestSystemTrashAction(
+        items: List<com.np.gallery.data.TrashItem>,
+        createSender: (List<Uri>) -> IntentSender?
+    ) {
+        if (_isDeleteInProgress.value || _pendingDeleteOp.value != null) {
+            showToast("진행 중인 작업이 끝난 뒤 다시 시도해 주세요.")
+            return
+        }
+        val uris = items.map { Uri.parse(it.trashPath) }
+        val sender = try { createSender(uris) } catch (_: Exception) { null }
+        if (sender == null) {
+            showToast("시스템 휴지통 항목을 처리하지 못했습니다.")
+            return
+        }
+        _isDeleteInProgress.value = true
+        _pendingDeleteOp.value = PendingDeleteOperation(
+            uris = uris,
+            isTrash = true,
+            intentSender = sender
+        )
+    }
+
+    // Android 11+에서 '모든 파일 접근' 권한이 없으면 앱 자체 휴지통 대신 시스템 휴지통을 쓴다.
+    // (앱 휴지통은 원본 파일을 직접 옮겨야 해서 그 권한이 필요함)
+    private fun useSystemTrash(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()
+
+    private fun showToast(message: String) {
+        viewModelScope.launch(Dispatchers.Main) {
+            android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    suspend fun getPhotosForPicker(includeHidden: Boolean): List<MediaItem> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        repository.queryImages(sortOrder.value, includeHidden).filter { !it.isVideo }
+    }
+
+    fun isFolderHidden(folderPath: String): Boolean {
+        return repository.isFolderHidden(folderPath)
+    }
+
+    fun getDirectoryPath(item: MediaItem): String {
+        return repository.getDirectoryPath(item)
+    }
+
+
+    // --- 날짜 그룹화 헬퍼 ---
+    private fun groupItemsByDate(items: List<MediaItem>): Map<String, List<MediaItem>> {
+        val result = LinkedHashMap<String, MutableList<MediaItem>>()
+        val nowCal = Calendar.getInstance()
+        val itemCal = Calendar.getInstance()
+        val yearMonthFormat = SimpleDateFormat("yyyy년 M월", Locale.KOREA)
+        val monthCache = HashMap<Int, String>()
+
+        for (item in items) {
+            itemCal.timeInMillis = item.dateTaken
+            val label = when {
+                isSameDay(nowCal, itemCal) -> "오늘"
+                isYesterday(nowCal, itemCal) -> "어제"
+                else -> {
+                    val key = itemCal.get(Calendar.YEAR) * 100 + itemCal.get(Calendar.MONTH)
+                    monthCache.getOrPut(key) {
+                        yearMonthFormat.format(Date(item.dateTaken))
+                    }
+                }
+            }
+            result.getOrPut(label) { mutableListOf() }.add(item)
+        }
+        return result
+    }
+
+    private fun isSameDay(c1: Calendar, c2: Calendar): Boolean {
+        return c1.get(Calendar.ERA) == c2.get(Calendar.ERA) &&
+                c1.get(Calendar.YEAR) == c2.get(Calendar.YEAR) &&
+                c1.get(Calendar.DAY_OF_YEAR) == c2.get(Calendar.DAY_OF_YEAR)
+    }
+
+    private fun isYesterday(now: Calendar, target: Calendar): Boolean {
+        val yesterday = Calendar.getInstance().apply {
+            timeInMillis = now.timeInMillis
+            add(Calendar.DAY_OF_YEAR, -1)
+        }
+        return isSameDay(yesterday, target)
+    }
+
+    // --- 영속화 로드 및 저장 ---
+
+
+    private fun loadFavorites(): Set<Long> {
+        val raw = prefs.getStringSet(KEY_FAVORITES, emptySet()) ?: emptySet()
+        return raw.mapNotNull { it.toLongOrNull() }.toSet()
+    }
+
+    private fun saveFavorites(favs: Set<Long>) {
+        prefs.edit().putStringSet(KEY_FAVORITES, favs.map { it.toString() }.toSet()).apply()
+    }
+
+    private fun loadColumns(): Int =
+        prefs.getInt(KEY_COLUMNS, 3).coerceIn(2, 6)
+
+    private fun loadSort(): SortOrder = runCatching {
+        SortOrder.valueOf(prefs.getString(KEY_SORT, SortOrder.NEWEST.name)!!)
+    }.getOrDefault(SortOrder.NEWEST)
+
+    private fun loadThemePalette(): ThemePalette {
+        val id = prefs.getString(KEY_THEME_PALETTE, ThemePalette.FOREST_SAGE.id)
+        return ThemePalette.fromId(id)
+    }
+
+    private fun loadTheme(): Boolean? =
+        if (prefs.contains(KEY_THEME)) prefs.getBoolean(KEY_THEME, false) else null
+
+    private fun loadAmoledDark(): Boolean =
+        prefs.getBoolean(KEY_AMOLED_DARK, false)
+
+    private fun loadViewMode(): com.np.gallery.model.ViewMode = runCatching {
+        com.np.gallery.model.ViewMode.valueOf(prefs.getString(KEY_VIEW_MODE, com.np.gallery.model.ViewMode.EXPLORER.name)!!)
+    }.getOrDefault(com.np.gallery.model.ViewMode.EXPLORER)
+
+    private fun loadGroupByDate(): Boolean =
+        prefs.getBoolean(KEY_GROUP_BY_DATE, true)
+
+    private fun loadAlbumViewMode(): AlbumViewMode = runCatching {
+        AlbumViewMode.valueOf(prefs.getString(KEY_ALBUM_VIEW_MODE, AlbumViewMode.GRID.name)!!)
+    }.getOrDefault(AlbumViewMode.GRID)
+
+    private fun loadSlideshowInterval(): Int =
+        prefs.getInt(KEY_SLIDESHOW_INTERVAL, 3)
+
+    private fun loadShowHidden(): Boolean =
+        prefs.getBoolean(KEY_SHOW_HIDDEN, false)
+
+    private fun loadFolderSort(): FolderSortOrder = runCatching {
+        FolderSortOrder.valueOf(prefs.getString(KEY_FOLDER_SORT, FolderSortOrder.NAME.name)!!)
+    }.getOrDefault(FolderSortOrder.NAME)
+
+    private fun loadCustomPalettes(): List<CustomPalette> {
+        return try {
+            val jsonStr = prefs.getString(KEY_CUSTOM_PALETTES, null) ?: return emptyList()
+            val arr = JSONArray(jsonStr)
+            (0 until arr.length()).map { i ->
+                val obj = arr.getJSONObject(i)
+                CustomPalette(
+                    id = obj.getString("id"),
+                    title = obj.getString("title"),
+                    primaryColorHex = obj.getString("primary"),
+                    secondaryColorHex = obj.getString("secondary"),
+                    backgroundColorHex = obj.getString("background"),
+                    isDark = obj.optBoolean("isDark", false)
+                )
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun saveCustomPalettes(palettes: List<CustomPalette>) {
+        val arr = JSONArray()
+        palettes.forEach { p ->
+            arr.put(JSONObject().apply {
+                put("id", p.id)
+                put("title", p.title)
+                put("primary", p.primaryColorHex)
+                put("secondary", p.secondaryColorHex)
+                put("background", p.backgroundColorHex)
+                put("isDark", p.isDark)
+            })
+        }
+        prefs.edit().putString(KEY_CUSTOM_PALETTES, arr.toString()).apply()
+    }
+
+    private fun loadActiveCustomPalette(): CustomPalette? {
+        val activeId = prefs.getString(KEY_ACTIVE_CUSTOM_PALETTE, null) ?: return null
+        return loadCustomPalettes().find { it.id == activeId }
+    }
+
+    internal fun deleteEmptyDirectoriesBottomUp(dir: File) {
+        if (!dir.exists() || !dir.isDirectory) return
+        dir.listFiles()?.forEach { child ->
+            if (child.isDirectory) {
+                deleteEmptyDirectoriesBottomUp(child)
+            }
+        }
+        val remaining = dir.listFiles()
+        if (remaining != null && remaining.isEmpty()) {
+            try { dir.delete() } catch (_: Exception) {}
+        }
+    }
+
+    private fun loadExplorerViewType(): String {
+        return prefs.getString(KEY_EXPLORER_VIEW_TYPE, "browser") ?: "browser"
+    }
+
+    companion object {
+        private const val PREFS_NAME = "np_gallery_prefs"
+        private const val KEY_COLUMNS = "columns"
+        private const val KEY_SORT = "sort"
+        private const val KEY_FOLDER_SORT = "folder_sort"
+        private const val KEY_SHOW_HIDDEN = "show_hidden"
+        private const val KEY_THEME_PALETTE = "theme_palette"
+        private const val KEY_THEME = "theme"
+        private const val KEY_AMOLED_DARK = "amoled_dark"
+        private const val KEY_GROUP_BY_DATE = "group_by_date"
+        private const val KEY_ALBUM_VIEW_MODE = "album_view_mode"
+        private const val KEY_VIEW_MODE = "view_mode"
+        private const val KEY_SLIDESHOW_INTERVAL = "slideshow_interval"
+        private const val KEY_FAVORITES = "favorites"
+        private const val KEY_CUSTOM_PALETTES = "custom_palettes"
+        private const val KEY_ACTIVE_CUSTOM_PALETTE = "active_custom_palette"
+        private const val KEY_EXPLORER_VIEW_TYPE = "explorer_view_type"
+        const val KEY_APP_BACKGROUND_URI = "app_background_uri"
+        const val KEY_APP_BACKGROUND_ALPHA = "app_background_alpha"
+        const val KEY_APP_BG_SCALE = "app_bg_scale"
+        const val KEY_APP_BG_OFFSET_X = "app_bg_offset_x"
+        const val KEY_APP_BG_OFFSET_Y = "app_bg_offset_y"
+        const val KEY_FOLDER_CARD_ALPHA = "folder_card_alpha"
+        const val KEY_HIDDEN_PASSWORD = "hidden_password"
+    }
+}
+

@@ -1,0 +1,24 @@
+# Built with Android Studio - NP Gallery
+/.idea/
+/.gradle/
+/*.iml
+
+# Local configuration file (not tracked)
+/local.properties
+/.gradle.local
+
+# Output files
+/build/
+/app/build/
+
+# OS-specific
+/.DS_Store
+/Thumbs.db
+
+
+# Signing (never commit keystores!)
+*.jks
+*.keystore
+
+# Local test screenshots / tool output
+/screen_*.png

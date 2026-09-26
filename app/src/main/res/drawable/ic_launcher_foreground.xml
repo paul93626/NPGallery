@@ -1,0 +1,41 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 내부 프레임 클립 그룹: 라운드 사각 프레임 내에 정돈된 일출과 산봉우리 -->
+    <group>
+        <clip-path
+            android:pathData="M 40,28 L 68,28 C 74.63,28 80,33.37 80,40 L 80,68 C 80,74.63 74.63,80 68,80 L 40,80 C 33.37,80 28,74.63 28,68 L 28,40 C 28,33.37 33.37,28 40,28 Z" />
+
+        <!-- 카드 내부 은은한 반투명 서피스 -->
+        <path
+            android:fillColor="#1CFFFFFF"
+            android:pathData="M28,28h52v52h-52z" />
+
+        <!-- 따뜻한 황금빛 햇살 / 일출 원형 -->
+        <path
+            android:fillColor="#FBBF24"
+            android:pathData="M 63,43 m -5.5,0 a 5.5,5.5 0 1,1 11,0 a 5.5,5.5 0 1,1 -11,0" />
+
+        <!-- 원경: 부드러운 스카이 블루/인디고 산봉우리 곡선 -->
+        <path
+            android:fillColor="#B3818CF8"
+            android:pathData="M 42,80 L 59,55 L 75,69 L 82,73 L 82,80 Z" />
+
+        <!-- 근경: 세련되고 선명한 미니멀 화이트 산봉우리 -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M 26,80 L 26,72 L 43,50 L 56,64 L 66,57 L 82,69 L 82,80 Z" />
+    </group>
+
+    <!-- 외곽 모던 라운드 사각 프레임 스트로크 -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M 40,28 L 68,28 C 74.63,28 80,33.37 80,40 L 80,68 C 80,74.63 74.63,80 68,80 L 40,80 C 33.37,80 28,74.63 28,68 L 28,40 C 28,33.37 33.37,28 40,28 Z" />
+</vector>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 시드 그린 #76B900 기반 Material3 팔레트 -->
+    <!-- 라이트 -->
+    <color name="primary">#4C7A00</color>
+    <color name="onPrimary">#FFFFFF</color>
+    <color name="primaryContainer">#C6EF7A</color>
+    <color name="onPrimaryContainer">#1A2600</color>
+    <color name="secondary">#546112</color>
+    <color name="onSecondary">#FFFFFF</color>
+    <color name="secondaryContainer">#D8EC9A</color>
+    <color name="onSecondaryContainer">#121F00</color>
+    <color name="tertiary">#386663</color>
+    <color name="onTertiary">#FFFFFF</color>
+    <color name="tertiaryContainer">#BBECE8</color>
+    <color name="onTertiaryContainer">#00201E</color>
+    <color name="surface">#FDFDF5</color>
+    <color name="onSurface">#1A1C16</color>
+    <color name="surfaceVariant">#E3E4D3</color>
+    <color name="onSurfaceVariant">#44483D</color>
+    <color name="outline">#75796C</color>
+    <!-- 다크 -->
+    <color name="darkPrimary">#9CCC3C</color>
+    <color name="darkOnPrimary">#243600</color>
+    <color name="darkPrimaryContainer">#384E00</color>
+    <color name="darkOnPrimaryContainer">#D2F28A</color>
+    <color name="darkSecondary">#BCD06D</color>
+    <color name="darkOnSecondary">#263500</color>
+    <color name="darkSecondaryContainer">#3C4C00</color>
+    <color name="darkOnSecondaryContainer">#D8EC9A</color>
+    <color name="darkSurface">#141310</color>
+    <color name="darkOnSurface">#E5E3D5</color>
+    <color name="darkSurfaceVariant">#44483D</color>
+    <color name="darkOnSurfaceVariant">#C5C8B5</color>
+    <color name="darkOutline">#8F9384</color>
+    <!-- 공통 -->
+    <color name="seed">#76B900</color>
+    <color name="launcher_background">#0F172A</color>
+    <color name="amoled_black">#000000</color>
+</resources>

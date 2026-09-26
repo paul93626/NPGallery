@@ -1,0 +1,372 @@
+package com.np.gallery
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.np.gallery.ui.GalleryViewModel
+import com.np.gallery.ui.screens.FavoritesScreen
+import com.np.gallery.ui.screens.GalleryScreen
+import com.np.gallery.ui.screens.SettingsScreen
+import com.np.gallery.ui.screens.ViewerScreen
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import com.np.gallery.ui.theme.NPTheme
+
+
+import androidx.compose.material3.ColorScheme
+import com.np.gallery.model.CustomPalette
+
+class MainActivity : ComponentActivity() {
+    private val _currentIntent = kotlinx.coroutines.flow.MutableStateFlow<android.content.Intent?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        _currentIntent.value = intent
+        setContent {
+            val appIntent by _currentIntent.collectAsState()
+            val vm: GalleryViewModel = viewModel()
+            val themePalette by vm.themePalette.collectAsState()
+            val darkTheme by vm.darkTheme.collectAsState()
+            val amoledDark by vm.amoledDark.collectAsState()
+            val activeCustomPalette by vm.activeCustomPalette.collectAsState()
+
+            NPTheme(
+                palette = themePalette,
+                darkTheme = darkTheme,
+                amoledDark = amoledDark,
+                customColorScheme = activeCustomPalette?.toColorScheme()
+            ) {
+                GalleryApp(
+                    vm = vm,
+                    intent = appIntent,
+                    onFinish = { finish() }
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        _currentIntent.value = intent
+    }
+}
+
+// 권한 + Scoped Storage 삭제 승인 + NavHost를 묶은 루트 컴포저블
+@Composable
+fun GalleryApp(
+    vm: GalleryViewModel,
+    intent: android.content.Intent? = null,
+    onFinish: () -> Unit = {}
+) {
+
+    val context = LocalContext.current
+
+    fun checkHasMediaPermission(ctx: android.content.Context): Boolean =
+        com.np.gallery.util.PermissionHelper.hasMediaPermission(ctx)
+
+    // Android 14+ READ_MEDIA_VISUAL_USER_SELECTED, API 33+ (IMAGES + VIDEO), API 32 이하 (READ_EXTERNAL_STORAGE)
+    val permissions = remember {
+        com.np.gallery.util.PermissionHelper.getRequiredPermissions()
+    }
+
+    var hasPermission by remember {
+        mutableStateOf(checkHasMediaPermission(context))
+    }
+
+    var isFirstResume by remember { mutableStateOf(true) }
+    var hadAllFilesPermission by remember {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                android.os.Environment.isExternalStorageManager()
+            } else true
+        )
+    }
+
+    val manageStorageLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (android.os.Environment.isExternalStorageManager()) {
+                hadAllFilesPermission = true
+                vm.load()
+                vm.refreshCurrentExplorer()
+            }
+        }
+    }
+
+    // '모든 파일 접근'은 시작할 때 요구하지 않는다. 이동/복사/이름변경/숨김처럼 실제로 필요한 기능을
+    // 누를 때만 ViewModel이 요청(allFilesAccessRequest)하고, 여기서 안내 다이얼로그를 띄운다.
+    val allFilesRequest by vm.allFilesAccessRequest.collectAsState()
+
+    // 다중 권한 요청 launcher (RequestMultiplePermissions) - 부분 허용(일부 권한 허용)도 지원
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val anyGranted = com.np.gallery.util.PermissionHelper.isPermissionGrantedFromResult(results) {
+            checkHasMediaPermission(context)
+        }
+        hasPermission = anyGranted
+        // vm.load()는 LaunchedEffect(hasPermission)에서 단일 진입점으로 실행됨
+    }
+
+    // 최초 진입 시 권한 확인 및 요청 (단일 로드 진입점)
+    LaunchedEffect(hasPermission) {
+        if (hasPermission) {
+            vm.load()
+        } else {
+            permissionLauncher.launch(permissions)
+        }
+    }
+
+    // 설정 화면 등에서 돌아왔을 때 권한 상태 실제 변경 여부 감지
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                if (isFirstResume) {
+                    isFirstResume = false
+                    return@LifecycleEventObserver
+                }
+                val currentPerm = checkHasMediaPermission(context)
+                val currentAllFiles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    android.os.Environment.isExternalStorageManager()
+                } else true
+
+                val permChanged = (currentPerm != hasPermission)
+                val allFilesChanged = (currentAllFiles != hadAllFilesPermission)
+
+                if (permChanged) {
+                    hasPermission = currentPerm
+                }
+                if (allFilesChanged) {
+                    hadAllFilesPermission = currentAllFiles
+                }
+
+                if ((permChanged && currentPerm) || (allFilesChanged && currentAllFiles)) {
+                    vm.load()
+                    vm.refreshCurrentExplorer()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // Scoped Storage 삭제 승인용 PendingDeleteOperation 불변 스냅샷 처리 (P1-9)
+    val pendingDeleteOp by vm.pendingDeleteOp.collectAsState()
+    val deleteLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val op = pendingDeleteOp
+        if (op != null) {
+            if (result.resultCode == android.app.Activity.RESULT_OK) {
+                vm.onDeleteConfirmed(op.id)
+            } else {
+                vm.onDeleteCancelled(op.id)
+            }
+        } else {
+            vm.load()
+            vm.refreshCurrentExplorer()
+        }
+    }
+
+    LaunchedEffect(pendingDeleteOp) {
+        val op = pendingDeleteOp
+        val sender = op?.intentSender
+        if (op != null && sender != null) {
+            try {
+                deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
+            } catch (_: Exception) {
+                vm.onDeleteCancelled(op.id)
+            }
+        }
+    }
+
+    val featureNeedingAllFiles = allFilesRequest
+    if (featureNeedingAllFiles != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { vm.dismissAllFilesAccessRequest() },
+            title = {
+                Text("'모든 파일 접근' 권한 필요", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            },
+            text = {
+                Text("'$featureNeedingAllFiles' 기능은 파일과 폴더를 직접 옮기거나 수정하기 때문에 '모든 파일에 대한 접근' 권한이 필요합니다.\n\n사진 보기·공유·삭제·휴지통은 이 권한 없이도 사용할 수 있습니다.\n\n설정 화면에서 NP Gallery를 '허용'으로 켠 뒤 다시 시도해 주세요.")
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        vm.dismissAllFilesAccessRequest()
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            try {
+                                val manageIntent = android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                                    data = android.net.Uri.parse("package:${context.packageName}")
+                                }
+                                manageStorageLauncher.launch(manageIntent)
+                            } catch (e: Exception) {
+                                val manageIntent = android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                                manageStorageLauncher.launch(manageIntent)
+                            }
+                        }
+                    }
+                ) {
+                    Text("설정으로 이동", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { vm.dismissAllFilesAccessRequest() }) {
+                    Text("나중에")
+                }
+            }
+        )
+    }
+
+    val isViewMode = remember(intent) {
+        com.np.gallery.util.ExternalMediaHelper.isViewIntent(intent)
+    }
+    val isPickerMode = remember(intent) {
+        com.np.gallery.util.ExternalMediaHelper.isPickerIntent(intent)
+    }
+    val allowMultiple = remember(intent) {
+        intent?.getBooleanExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, false) ?: false
+    }
+
+    val allItems by vm.items.collectAsState()
+    val externalMediaItem = remember(intent?.data, allItems) {
+        val uri = intent?.data
+        if (uri != null) {
+            allItems.firstOrNull {
+                it.uri == uri ||
+                (it.fullPath.isNotBlank() && (it.fullPath == uri.path || (uri.scheme == "file" && it.fullPath == java.io.File(uri.path ?: "").absolutePath)))
+            } ?: com.np.gallery.util.ExternalMediaHelper.createMediaItemFromUri(context, uri, intent.type)
+        } else null
+    }
+
+    LaunchedEffect(isPickerMode, intent?.type) {
+        if (isPickerMode) {
+            vm.setMimeTypeFilter(intent?.type)
+        } else {
+            vm.setMimeTypeFilter(null)
+        }
+    }
+
+    // 1. 외부 앱에서 사진/동영상 열기 요청(ACTION_VIEW) 시 뷰어 즉시 전체화면 실행
+    if (isViewMode && externalMediaItem != null) {
+        ViewerScreen(
+            item = externalMediaItem,
+            initialMediaId = externalMediaItem.id,
+            onBack = onFinish,
+            vm = vm
+        )
+        return
+    }
+
+    val navController = rememberNavController()
+
+    NavHost(
+        navController = navController,
+        startDestination = "gallery",
+        modifier = Modifier.fillMaxSize()
+    ) {
+        // 1. 갤러리 메인 화면 (폴더 그리드 / 타임라인 / 탐색기 통합)
+        composable("gallery") {
+            GalleryScreen(
+                navController = navController,
+                vm = vm,
+                hasPermission = hasPermission,
+                onRequestPermission = { permissionLauncher.launch(permissions) },
+                pickerMode = isPickerMode,
+                allowMultiple = allowMultiple,
+                onPickItems = { pickedItems ->
+                    val result = com.np.gallery.util.ExternalMediaHelper.createPickResultIntent(context, pickedItems)
+                    (context as? android.app.Activity)?.apply {
+                        setResult(android.app.Activity.RESULT_OK, result)
+                        finish()
+                    }
+                },
+                onCancelPicker = {
+                    (context as? android.app.Activity)?.apply {
+                        setResult(android.app.Activity.RESULT_CANCELED)
+                        finish()
+                    }
+                }
+            )
+        }
+
+        // 2. 설정 화면 (상단 ⋮ 메뉴에서 진입)
+        composable("settings") {
+            SettingsScreen(navController = navController, vm = vm)
+        }
+
+        // 즐겨찾기 화면
+        composable("favorites") {
+            FavoritesScreen(navController = navController, vm = vm)
+        }
+
+        // 3. 미디어 뷰어 (부드러운 스케일 및 페이드 트랜지션 애니메이션)
+        composable(
+            route = "viewer/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+            enterTransition = {
+                fadeIn(animationSpec = tween(250)) + scaleIn(initialScale = 0.94f, animationSpec = tween(250))
+            },
+            exitTransition = {
+                fadeOut(animationSpec = tween(220)) + scaleOut(targetScale = 0.94f, animationSpec = tween(220))
+            },
+            popEnterTransition = {
+                fadeIn(animationSpec = tween(250)) + scaleIn(initialScale = 0.94f, animationSpec = tween(250))
+            },
+            popExitTransition = {
+                fadeOut(animationSpec = tween(220)) + scaleOut(targetScale = 0.94f, animationSpec = tween(220))
+            }
+        ) { entry ->
+            val id = entry.arguments?.getLong("id") ?: -1L
+            ViewerScreen(
+                initialMediaId = id,
+                onBack = { navController.popBackStack() },
+                vm = vm,
+                pickerMode = isPickerMode,
+                onPickItem = { pickedItem ->
+                    val result = com.np.gallery.util.ExternalMediaHelper.createPickResultIntent(context, listOf(pickedItem))
+                    (context as? android.app.Activity)?.apply {
+                        setResult(android.app.Activity.RESULT_OK, result)
+                        finish()
+                    }
+                }
+            )
+        }
+    }
+}
+
+
+

@@ -1,0 +1,1145 @@
+package com.np.gallery.ui.screens
+
+import android.app.WallpaperManager
+import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Animation
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.CropFree
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.FitScreen
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.RotateRight
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Slideshow
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.np.gallery.ui.components.VideoFitMode
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.request.repeatCount
+import com.np.gallery.model.ExifHelper
+import com.np.gallery.model.MediaDetails
+import com.np.gallery.model.MediaItem
+import com.np.gallery.ui.GalleryViewModel
+import com.np.gallery.ui.components.ExifDialog
+import com.np.gallery.ui.components.GifExtractDialog
+import com.np.gallery.ui.components.SlideshowDialog
+import com.np.gallery.ui.components.VideoPlayer
+import com.np.gallery.ui.components.WallpaperPreviewDialog
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 사진 화면 맞춤 모드
+ */
+enum class ImageFitMode(
+    val title: String,
+    val description: String,
+    val contentScale: ContentScale,
+    val icon: ImageVector
+) {
+    FIT("화면 맞춤", "원본 비율 유지, 화면 안에 맞춤", ContentScale.Fit, Icons.Filled.FitScreen),
+    FIT_WIDTH("가로 맞춤", "가로 너비에 맞춤", ContentScale.FillWidth, Icons.Filled.SwapHoriz),
+    FIT_HEIGHT("세로 맞춤", "세로 높이에 맞춤", ContentScale.FillHeight, Icons.Filled.SwapVert),
+    CROP("화면 채우기 (확대)", "여백 없이 화면을 꽉 채움", ContentScale.Crop, Icons.Filled.CropFree),
+    STRETCH("화면 늘림", "화면 크기에 맞춰 늘림", ContentScale.FillBounds, Icons.Filled.AspectRatio),
+    ORIGINAL("원본 크기 (1:1)", "이미지 원본 100% 픽셀 크기", ContentScale.None, Icons.Filled.ZoomIn)
+}
+
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class
+)
+@Composable
+fun ViewerScreen(
+    item: MediaItem? = null,
+    initialMediaId: Long = item?.id ?: -1L,
+    onBack: () -> Unit,
+    vm: GalleryViewModel = viewModel(),
+    pickerMode: Boolean = false,
+    onPickItem: ((MediaItem) -> Unit)? = null
+) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    // 스와이프 범위 목록은 IO에서 계산한다(폴더 읽기가 메인 스레드를 막지 않도록).
+    // 준비되기 전에는 null → 아래에서 검은 화면을 잠깐 보여줌.
+    var preparedItems by remember(initialMediaId) { mutableStateOf<List<MediaItem>?>(null) }
+    LaunchedEffect(initialMediaId) {
+        preparedItems = vm.prepareViewer(initialMediaId)
+    }
+
+    val currentViewerItems by vm.currentViewerItems.collectAsState()
+    val favorites by vm.favorites.collectAsState()
+    val allItems by vm.items.collectAsState()
+    val trashEnabled by vm.trashEnabled.collectAsState()
+    val trashRetentionDays by vm.trashRetentionDays.collectAsState()
+
+    // 뷰어에서 사용할 미디어 목록:
+    // 현재 진입한 특정 폴더/화면 스코프의 미디어로 엄격히 한정 (다른 폴더 미디어 노출 방지)
+    val preparedOrNull: List<MediaItem>? = remember(preparedItems, currentViewerItems, allItems, item) {
+        when {
+            // 외부 앱에서 연 파일이 갤러리 목록에 없으면 그 한 장만
+            item != null && (allItems.isEmpty() || !allItems.any { it.id == item.id || it.uri == item.uri }) -> listOf(item)
+            preparedItems == null -> null
+            // 삭제 등으로 갱신된 목록(currentViewerItems)을 우선
+            else -> currentViewerItems ?: preparedItems
+        }
+    }
+
+    if (preparedOrNull == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        )
+        return
+    }
+    val items: List<MediaItem> = preparedOrNull
+
+    LaunchedEffect(items.isEmpty()) {
+        if (items.isEmpty()) {
+            vm.clearViewerItems()
+            onBack()
+        }
+    }
+
+    if (items.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("미디어가 없습니다", color = Color.White)
+        }
+        return
+    }
+
+    val initialIndex = remember(initialMediaId, items, item) {
+        val found = items.indexOfFirst { it.id == initialMediaId || (item != null && it.uri == item.uri) }
+        if (found >= 0) found else 0
+    }
+
+    val pagerState = rememberPagerState(
+        initialPage = initialIndex,
+        pageCount = { items.size }
+    )
+
+    val safeIndex = pagerState.currentPage.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+    val currentItem = items.getOrNull(safeIndex) ?: items.first()
+
+    // 화면 컨트롤 상태
+    var isBarsVisible by remember { mutableStateOf(true) }
+    var currentScale by remember { mutableFloatStateOf(1f) }
+    val animatedRotation = remember { androidx.compose.animation.core.Animatable(0f) }
+
+    // 화면 맞춤 상태 (사진 및 동영상)
+    var imageFitMode by remember { mutableStateOf(ImageFitMode.FIT) }
+    var videoFitMode by remember { mutableStateOf(VideoFitMode.FIT) }
+
+    // 화면 맞춤 변경 시 중앙 HUD 알림 배지 상태
+    var hudText by remember { mutableStateOf<String?>(null) }
+    var hudIcon by remember { mutableStateOf<ImageVector?>(null) }
+
+    LaunchedEffect(hudText) {
+        if (hudText != null) {
+            delay(1200)
+            hudText = null
+            hudIcon = null
+        }
+    }
+
+    // 슬라이드쇼 상태
+    val prefInterval by vm.slideshowIntervalSeconds.collectAsState()
+    var isSlideshowActive by remember { mutableStateOf(false) }
+    var slideshowInterval by remember(prefInterval) { mutableIntStateOf(prefInterval) }
+    var slideshowRepeat by remember { mutableStateOf(true) }
+    var showSlideshowDialog by remember { mutableStateOf(false) }
+
+    // 다이얼로그 상태
+    var showExifDialog by remember { mutableStateOf(false) }
+    var exifDetails by remember { mutableStateOf<MediaDetails?>(null) }
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var showWallpaperDialog by remember { mutableStateOf(false) }
+    var showGifExtractDialog by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+
+    // 페이지 전환 및 화면 맞춤 모드 변경 시 줌 및 회전 초기화
+    LaunchedEffect(pagerState.currentPage, imageFitMode) {
+        currentScale = 1f
+        animatedRotation.snapTo(0f)
+    }
+
+    // 슬라이드쇼 타이머 동작
+    LaunchedEffect(isSlideshowActive, pagerState.currentPage, slideshowInterval, slideshowRepeat) {
+        if (isSlideshowActive && items.isNotEmpty()) {
+            delay(slideshowInterval * 1000L)
+            if (pagerState.currentPage < items.size - 1) {
+                pagerState.animateScrollToPage(pagerState.currentPage + 1)
+            } else if (slideshowRepeat) {
+                pagerState.animateScrollToPage(0)
+            } else {
+                isSlideshowActive = false
+                Toast.makeText(context, "슬라이드쇼 완료", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // 뒤로가기 핸들러 (슬라이드쇼 중이면 슬라이드쇼 종료 우선)
+    BackHandler {
+        if (isSlideshowActive) {
+            isSlideshowActive = false
+        } else {
+            vm.clearViewerItems()
+            onBack()
+        }
+    }
+
+    val isFavorite = favorites.contains(currentItem.id)
+    val dateText = remember(currentItem.dateTaken) {
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(currentItem.dateTaken))
+    }
+
+    // 중요: 줌 상태(scale > 1.05f)이거나 슬라이드쇼 중일 때만 페이징 스크롤 비활성화 (CROP/ORIGINAL 모드에서도 좌우 스와이프로 사진 이동 지원)
+    val canUserScroll = currentScale <= 1.05f && !isSlideshowActive
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        // 메인 수평 페이저
+        HorizontalPager(
+            state = pagerState,
+            userScrollEnabled = canUserScroll,
+            modifier = Modifier.fillMaxSize()
+        ) { page ->
+            val pageItem = items[page]
+            val isCurrentPage = (page == pagerState.settledPage && !pagerState.isScrollInProgress)
+
+            if (pageItem.isVideo) {
+                // 비디오 플레이어: 현재 페이지일 때만 오디오/비디오 재생
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    VideoPlayer(
+                        uri = pageItem.uri,
+                        isCurrentPage = isCurrentPage,
+                        isBarsVisible = isBarsVisible,
+                        onToggleBars = { isBarsVisible = !isBarsVisible },
+                        fitMode = videoFitMode,
+                        onFitModeChange = { newMode ->
+                            videoFitMode = newMode
+                            hudText = newMode.title
+                            hudIcon = newMode.icon
+                        },
+                        onScaleChange = { newScale ->
+                            if (isCurrentPage) {
+                                currentScale = newScale
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            } else {
+                // 이미지 뷰어 (줌/팬/더블탭/두손가락 90도 자석 스냅 회전/화면맞춤 지원)
+                ZoomableImageView(
+                    item = pageItem,
+                    isCurrentPage = isCurrentPage,
+                    rotationDegrees = if (isCurrentPage) animatedRotation.value else 0f,
+                    fitMode = imageFitMode,
+                    onTap = {
+                        isBarsVisible = !isBarsVisible
+                    },
+                    onScaleChange = { newScale ->
+                        if (isCurrentPage) {
+                            currentScale = newScale
+                        }
+                    },
+                    onRotateGesture = { delta ->
+                        if (isCurrentPage) {
+                            coroutineScope.launch {
+                                animatedRotation.snapTo(animatedRotation.value + delta)
+                            }
+                        }
+                    },
+                    onRotateEnd = {
+                        if (isCurrentPage) {
+                            coroutineScope.launch {
+                                val current = animatedRotation.value
+                                val target = kotlin.math.round(current / 90f) * 90f
+                                animatedRotation.animateTo(
+                                    targetValue = target,
+                                    animationSpec = androidx.compose.animation.core.spring(
+                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+                                        stiffness = androidx.compose.animation.core.Spring.StiffnessLow
+                                    )
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+        }
+
+        // 슬라이드쇼 작동 중 표시 배지
+        if (isSlideshowActive) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.65f),
+                shape = CircleShape,
+                modifier = Modifier
+                    .statusBarsPadding()
+                    .padding(top = 16.dp)
+                    .align(Alignment.TopCenter)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Slideshow,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "슬라이드쇼 재생 중 (${slideshowInterval}초)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    IconButton(
+                        onClick = { isSlideshowActive = false },
+                        modifier = Modifier.size(24.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Pause,
+                            contentDescription = "중지",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 상단 탑바 (몰입 모드 토글)
+        AnimatedVisibility(
+            visible = isBarsVisible,
+            enter = fadeIn() + slideInVertically { -it },
+            exit = fadeOut() + slideOutVertically { -it },
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = currentItem.displayName,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "${dateText}  (${pagerState.currentPage + 1}/${items.size})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.7f)
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = {
+                        vm.clearViewerItems()
+                        onBack()
+                    }) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowBack,
+                            contentDescription = "뒤로가기",
+                            tint = Color.White
+                        )
+                    }
+                },
+                actions = {
+                    if (pickerMode && onPickItem != null) {
+                        Button(
+                            onClick = { onPickItem(currentItem) },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.padding(end = 8.dp)
+                        ) {
+                            Text("선택", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    // 화면 맞춤 드롭다운 메뉴 (사진 및 동영상 대응)
+                    var showFitMenu by remember { mutableStateOf(false) }
+                    Box {
+                        val currentIcon = if (currentItem.isVideo) videoFitMode.icon else imageFitMode.icon
+                        IconButton(onClick = { showFitMenu = true }) {
+                            Icon(
+                                imageVector = currentIcon,
+                                contentDescription = "화면 맞춤",
+                                tint = Color.White
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showFitMenu,
+                            onDismissRequest = { showFitMenu = false }
+                        ) {
+                            if (currentItem.isVideo) {
+                                VideoFitMode.values().forEach { mode ->
+                                    val isSelected = mode == videoFitMode
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    mode.title,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                                )
+                                                if (isSelected) {
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text(
+                                                        "✓",
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                mode.icon,
+                                                contentDescription = null,
+                                                tint = if (isSelected) MaterialTheme.colorScheme.primary else Color.Unspecified
+                                            )
+                                        },
+                                        onClick = {
+                                            videoFitMode = mode
+                                            hudText = mode.title
+                                            hudIcon = mode.icon
+                                            showFitMenu = false
+                                        }
+                                    )
+                                }
+                            } else {
+                                ImageFitMode.values().forEach { mode ->
+                                    val isSelected = mode == imageFitMode
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    mode.title,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                                )
+                                                if (isSelected) {
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text(
+                                                        "✓",
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                mode.icon,
+                                                contentDescription = null,
+                                                tint = if (isSelected) MaterialTheme.colorScheme.primary else Color.Unspecified
+                                            )
+                                        },
+                                        onClick = {
+                                            imageFitMode = mode
+                                            hudText = mode.title
+                                            hudIcon = mode.icon
+                                            showFitMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Exif 상세정보 아이콘
+                    IconButton(onClick = {
+                        coroutineScope.launch {
+                            exifDetails = ExifHelper.loadDetails(context, currentItem)
+                            showExifDialog = true
+                        }
+                    }) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = "상세 정보",
+                            tint = Color.White
+                        )
+                    }
+
+                    // 더보기 메뉴
+                    IconButton(onClick = { showMoreMenu = true }) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "더보기",
+                            tint = Color.White
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = showMoreMenu,
+                        onDismissRequest = { showMoreMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("화면 맞춤...") },
+                            leadingIcon = {
+                                Icon(Icons.Filled.FitScreen, contentDescription = null)
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                showFitMenu = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(if (isSlideshowActive) "슬라이드쇼 중지" else "슬라이드쇼 시작")
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isSlideshowActive) Icons.Default.Pause else Icons.Default.Slideshow,
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                if (isSlideshowActive) {
+                                    isSlideshowActive = false
+                                } else {
+                                    showSlideshowDialog = true
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("상세정보 (Exif)") },
+                            leadingIcon = {
+                                Icon(Icons.Default.Info, contentDescription = null)
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                coroutineScope.launch {
+                                    exifDetails = ExifHelper.loadDetails(context, currentItem)
+                                    showExifDialog = true
+                                }
+                            }
+                        )
+                        if (!currentItem.isVideo) {
+                            DropdownMenuItem(
+                                text = { Text("갤러리 앱 배경으로 설정") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Wallpaper, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    vm.setAppBackground(currentItem.uri.toString())
+                                    Toast.makeText(context, "현재 사진이 갤러리 앱 배경화면으로 설정되었습니다.", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        } else {
+                            DropdownMenuItem(
+                                text = { Text("GIF 움짤 만들기...") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Animation, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showGifExtractDialog = true
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("이 폴더의 대표 커버로 설정") },
+                            leadingIcon = {
+                                Icon(Icons.Default.Wallpaper, contentDescription = null)
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                val parentDir = if (currentItem.fullPath.isNotBlank()) {
+                                    java.io.File(currentItem.fullPath).parentFile
+                                } else null
+                                val targetFolderPath = parentDir?.absolutePath ?: currentItem.bucketName
+                                vm.setCustomFolderCover(targetFolderPath, currentItem.uri.toString())
+                                val folderName = parentDir?.name ?: currentItem.bucketName
+                                Toast.makeText(context, "'$folderName' 폴더의 대표 썸네일로 설정되었습니다.", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Black.copy(alpha = 0.6f)
+                ),
+                modifier = Modifier.statusBarsPadding()
+            )
+        }
+
+        // 하단 액션바 (몰입 모드 토글)
+        AnimatedVisibility(
+            visible = isBarsVisible,
+            enter = fadeIn() + slideInVertically { it },
+            exit = fadeOut() + slideOutVertically { it },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.7f))
+                    .navigationBarsPadding()
+                    .padding(vertical = 6.dp, horizontal = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // 1. 즐겨찾기 토글
+                    IconButton(onClick = {
+                        if (currentItem.id > 0) {
+                            vm.toggleFavorite(currentItem.id)
+                        } else {
+                            Toast.makeText(context, "외부 미디어는 즐겨찾기에 추가할 수 없습니다.", Toast.LENGTH_SHORT).show()
+                        }
+                    }) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = "즐겨찾기",
+                            tint = if (isFavorite) Color(0xFFFF4081) else Color.White
+                        )
+                    }
+
+                    // 2. 90도 회전
+                    IconButton(onClick = {
+                        coroutineScope.launch {
+                            val target = animatedRotation.value + 90f
+                            animatedRotation.animateTo(
+                                targetValue = target,
+                                animationSpec = androidx.compose.animation.core.spring(
+                                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+                                    stiffness = androidx.compose.animation.core.Spring.StiffnessLow
+                                )
+                            )
+                        }
+                    }) {
+                        Icon(
+                            imageVector = Icons.Default.RotateRight,
+                            contentDescription = "90도 회전",
+                            tint = Color.White
+                        )
+                    }
+
+
+                    // 3. 공유
+                    IconButton(onClick = {
+                        try {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = currentItem.mimeType.ifBlank {
+                                    if (currentItem.isVideo) "video/*" else "image/*"
+                                }
+                                putExtra(Intent.EXTRA_STREAM, currentItem.uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, "공유"))
+                        } catch (e: Exception) {
+                            Toast.makeText(context, "공유 실패: ${e.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    }) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "공유",
+                            tint = Color.White
+                        )
+                    }
+
+                    // 4. 편집 (외부 편집기 호출)
+                    IconButton(onClick = {
+                        try {
+                            val editIntent = Intent(Intent.ACTION_EDIT).apply {
+                                setDataAndType(currentItem.uri, currentItem.mimeType)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(editIntent, "사진 편집"))
+                        } catch (e: Exception) {
+                            Toast.makeText(context, "편집 가능한 앱을 찾을 수 없습니다", Toast.LENGTH_SHORT).show()
+                        }
+                    }) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "편집",
+                            tint = Color.White
+                        )
+                    }
+
+                    // 5. 삭제
+                    IconButton(onClick = {
+                        showDeleteConfirmDialog = true
+                    }) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "삭제",
+                            tint = Color.White
+                        )
+                    }
+
+                    // 6. 배경화면 설정 (이미지인 경우) / GIF 움짤 추출 (동영상인 경우)
+                    if (!currentItem.isVideo) {
+                        IconButton(onClick = {
+                            showWallpaperDialog = true
+                        }) {
+                            Icon(
+                                imageVector = Icons.Default.Wallpaper,
+                                contentDescription = "배경화면 설정",
+                                tint = Color.White
+                            )
+                        }
+                    } else {
+                        IconButton(onClick = {
+                            showGifExtractDialog = true
+                        }) {
+                            Icon(
+                                imageVector = Icons.Default.Animation,
+                                contentDescription = "GIF 움짤 추출",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 화면 맞춤 모드 변경 시 중앙 HUD 알림 배지
+        AnimatedVisibility(
+            visible = hudText != null,
+            enter = fadeIn() + scaleIn(initialScale = 0.85f),
+            exit = fadeOut() + scaleOut(targetScale = 0.85f),
+            modifier = Modifier.align(Alignment.Center)
+        ) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.78f),
+                shape = RoundedCornerShape(20.dp),
+                shadowElevation = 8.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (hudIcon != null) {
+                        Icon(
+                            imageVector = hudIcon!!,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Text(
+                        text = hudText ?: "",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+
+    // Exif 다이얼로그
+    if (showExifDialog && exifDetails != null) {
+        ExifDialog(
+            details = exifDetails!!,
+            onDismissRequest = { showExifDialog = false }
+        )
+    }
+
+    // 슬라이드쇼 설정 다이얼로그
+    if (showSlideshowDialog) {
+        SlideshowDialog(
+            initialIntervalSeconds = slideshowInterval,
+            initialRepeat = slideshowRepeat,
+            onDismissRequest = { showSlideshowDialog = false },
+            onStartSlideshow = { interval, repeat ->
+                slideshowInterval = interval
+                slideshowRepeat = repeat
+                isSlideshowActive = true
+                isBarsVisible = false
+                showSlideshowDialog = false
+            }
+        )
+    }
+
+    // 모던 바탕화면 미리보기 및 설정 다이얼로그
+    if (showWallpaperDialog) {
+        WallpaperPreviewDialog(
+            imageUri = currentItem.uri,
+            onSetAppBackground = { uri, scale, ox, oy ->
+                vm.setAppBackground(uri.toString(), scale = scale, offsetX = ox, offsetY = oy)
+            },
+            onDismiss = { showWallpaperDialog = false }
+        )
+    }
+
+    // 동영상 GIF 움짤 추출 다이얼로그
+    if (showGifExtractDialog && currentItem.isVideo) {
+        GifExtractDialog(
+            videoUri = currentItem.uri,
+            onDismissRequest = { showGifExtractDialog = false },
+            onGifCreated = {
+                vm.load()
+            }
+        )
+    }
+
+    // 삭제 확인 다이얼로그 (휴지통 ON: 휴지통 이동 안내, OFF: 영구 삭제 확인)
+    if (showDeleteConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmDialog = false },
+            title = {
+                Text(
+                    text = if (trashEnabled) "휴지통으로 이동" else "영구 삭제 확인",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (trashEnabled) {
+                        "'${currentItem.displayName}' 미디어를 휴지통으로 이동하시겠습니까?\n(${trashRetentionDays}일 동안 보관 후 자동으로 영구 삭제됩니다.)"
+                    } else {
+                        "'${currentItem.displayName}' 미디어를 영구적으로 삭제하시겠습니까?\n이 작업은 되돌릴 수 없으며 기기에서 완전히 삭제됩니다."
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirmDialog = false
+                        if (currentItem.id > 0) {
+                            vm.deleteSingle(currentItem.id)
+                            Toast.makeText(
+                                context,
+                                if (trashEnabled) "휴지통으로 이동되었습니다." else "영구 삭제되었습니다.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            if (items.size <= 1) {
+                                onBack()
+                            }
+                        } else {
+                            Toast.makeText(context, "외부 앱의 미디어는 삭제할 수 없습니다.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                ) {
+                    Text(
+                        text = if (trashEnabled) "휴지통으로 이동" else "영구 삭제",
+                        color = if (trashEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmDialog = false }) {
+                    Text("취소")
+                }
+            }
+        )
+    }
+}
+
+private enum class GestureIntent {
+    UNDECIDED,
+    ZOOM,
+    ROTATE
+}
+
+// 줌, 팬, 더블탭, 두 손가락 회전 및 화면 맞춤 지원 이미지 뷰어 컴포저블
+@Composable
+private fun ZoomableImageView(
+    item: MediaItem,
+    isCurrentPage: Boolean,
+    rotationDegrees: Float,
+    fitMode: ImageFitMode = ImageFitMode.FIT,
+    onTap: () -> Unit,
+    onScaleChange: (Float) -> Unit,
+    onRotateGesture: (Float) -> Unit,
+    onRotateEnd: () -> Unit
+) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+
+    // 페이지 전환 또는 화면 맞춤 모드 변경 시 상태 초기화
+    LaunchedEffect(isCurrentPage, fitMode) {
+        scale = 1f
+        offset = Offset.Zero
+        onScaleChange(1f)
+    }
+
+    val isZoomed = scale > 1.05f
+    val canPan = isZoomed
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(isCurrentPage, fitMode) {
+                detectTapGestures(
+                    onTap = { onTap() },
+                    onDoubleTap = {
+                        if (scale > 1.05f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                        } else {
+                            scale = 2.5f
+                            offset = Offset.Zero
+                        }
+                        onScaleChange(scale)
+                    }
+                )
+            }
+            .pointerInput(isCurrentPage, fitMode) {
+                awaitEachGesture {
+                    var gestureIntent = GestureIntent.UNDECIDED
+                    var accumulatedZoom = 1f
+                    var accumulatedRotation = 0f
+                    var hasRotated = false
+
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val isMultiTouch = event.changes.size > 1
+
+                        if (isMultiTouch || canPan) {
+                            val canceled = event.changes.any { it.isConsumed }
+                            if (!canceled) {
+                                val zoomChange = event.calculateZoom()
+                                val panChange = event.calculatePan()
+                                val rotChange = event.calculateRotation()
+
+                                if (isMultiTouch) {
+                                    // 1. 초기 두 손가락 제스처 의도 결정 (줌 vs 회전 격리)
+                                    if (gestureIntent == GestureIntent.UNDECIDED) {
+                                        accumulatedZoom *= zoomChange
+                                        accumulatedRotation += rotChange
+
+                                        val zoomDiff = kotlin.math.abs(accumulatedZoom - 1f)
+                                        val rotDiff = kotlin.math.abs(accumulatedRotation)
+
+                                        // 줌 배율이 6% 이상 변하고 각도 변화가 8도 미만이면 -> ZOOM 모드로 잠금
+                                        if (zoomDiff > 0.06f && rotDiff < 8f) {
+                                            gestureIntent = GestureIntent.ZOOM
+                                        } else if (rotDiff > 12f) {
+                                            // 누적 회전각이 12도 이상 비틀어지면 -> ROTATE 모드로 잠금
+                                            gestureIntent = GestureIntent.ROTATE
+                                        }
+                                    }
+
+                                    // 2. 모드별 완전 격리 처리
+                                    when (gestureIntent) {
+                                        GestureIntent.ZOOM -> {
+                                            // [확대 모드]: 회전 절대 차단! 오직 줌/팬만 수행 (회전 흔들림 완전 방지)
+                                            if (zoomChange != 1f || panChange != Offset.Zero) {
+                                                val newScale = (scale * zoomChange).coerceIn(1f, 5f)
+                                                scale = newScale
+                                                if (newScale > 1.05f) {
+                                                    // 핀치 줌 중 손가락 중심점 요동 감쇠(0.6f) 및 뷰포트 바운드 클램핑
+                                                    val rawOffset = offset + panChange * 0.6f
+                                                    val maxOffsetX = (size.width * (newScale - 1f)) / 2f
+                                                    val maxOffsetY = (size.height * (newScale - 1f)) / 2f
+                                                    offset = Offset(
+                                                        x = rawOffset.x.coerceIn(-maxOffsetX, maxOffsetX),
+                                                        y = rawOffset.y.coerceIn(-maxOffsetY, maxOffsetY)
+                                                    )
+                                                } else {
+                                                    offset = Offset.Zero
+                                                }
+                                                onScaleChange(newScale)
+                                                event.changes.forEach { it.consume() }
+                                            }
+                                        }
+                                        GestureIntent.ROTATE -> {
+                                            // [회전 모드]: 배율 변화 절대 차단! 오직 두 손가락 회전 각도만 추종
+                                            if (kotlin.math.abs(rotChange) > 0.1f) {
+                                                hasRotated = true
+                                                onRotateGesture(rotChange)
+                                                event.changes.forEach { it.consume() }
+                                            }
+                                        }
+                                        GestureIntent.UNDECIDED -> {
+                                            // 아직 의도가 명확하지 않은 미세 터치 구간: 이벤트 소비하여 의도치 않은 드래그 방지
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    }
+                                } else if (canPan) {
+                                    // 한 손가락 드래그 (이미지가 확대되어 있을 때만 자유 이동)
+                                    if (panChange != Offset.Zero) {
+                                        val rawOffset = offset + panChange
+                                        val maxOffsetX = (size.width * (scale - 1f)) / 2f
+                                        val maxOffsetY = (size.height * (scale - 1f)) / 2f
+                                        offset = Offset(
+                                            x = rawOffset.x.coerceIn(-maxOffsetX, maxOffsetX),
+                                            y = rawOffset.y.coerceIn(-maxOffsetY, maxOffsetY)
+                                        )
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+
+                    if (hasRotated) {
+                        onRotateEnd()
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        val context = LocalContext.current
+        val isAnimated = com.np.gallery.ui.components.rememberIsAnimated(
+            uri = item.uri,
+            mimeType = item.mimeType,
+            displayName = item.displayName,
+            fullPath = item.fullPath
+        )
+        val imageRequest = remember(item.uri, isAnimated) {
+            ImageRequest.Builder(context)
+                .data(item.uri)
+                .apply {
+                    if (isAnimated) {
+                        repeatCount(-1)
+                    }
+                }
+                .crossfade(true)
+                .build()
+        }
+
+        AsyncImage(
+            model = imageRequest,
+            contentDescription = item.displayName,
+            contentScale = fitMode.contentScale,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer(
+                    scaleX = scale,
+                    scaleY = scale,
+                    translationX = offset.x,
+                    translationY = offset.y,
+                    rotationZ = rotationDegrees
+                )
+        )
+
+        // 이미지 확대 상태 표시 및 탭하여 리셋 칩
+        if (scale > 1.05f) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.65f),
+                shape = CircleShape,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 70.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clickable {
+                            scale = 1f
+                            offset = Offset.Zero
+                            onScaleChange(1f)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "🔍 ${(scale * 10).toInt() / 10f}x (탭하여 초기화)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+    }
+}
+

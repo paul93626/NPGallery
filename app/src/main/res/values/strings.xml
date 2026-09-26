@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 기본 앱 정보 -->
+    <string name="app_name">갤러리</string>
+    <string name="app_version">버전 %1$s</string>
+    <string name="app_arch_desc">64비트 arm64-v8a/x86_64 전용 초고속 갤러리</string>
+    <string name="about_text">64비트 전용으로 빠르고 안정적인 갤러리입니다.</string>
+
+    <!-- 네비게이션 탭 -->
+    <string name="tab_gallery">갤러리</string>
+    <string name="tab_album">앨범</string>
+    <string name="tab_settings">설정</string>
+    <string name="photo">사진</string>
+    <string name="album">앨범</string>
+
+    <!-- 검색 및 필터 -->
+    <string name="search">검색</string>
+    <string name="search_hint">사진, 동영상 또는 앨범 검색</string>
+    <string name="no_search_results">검색 결과가 없습니다</string>
+
+    <!-- 선택 및 배치 작업 메뉴 -->
+    <string name="select">선택</string>
+    <string name="select_all">전체 선택</string>
+    <string name="deselect">선택 해제</string>
+    <string name="selected_count">%1$d개 선택됨</string>
+    <string name="delete">삭제</string>
+    <string name="share">공유</string>
+    <string name="confirm_delete_title">삭제 확인</string>
+    <string name="confirm_delete_message">선택한 항목을 삭제하시겠습니까?</string>
+    <string name="cancel">취소</string>
+    <string name="confirm">확인</string>
+    <string name="close">닫기</string>
+
+    <!-- 정렬 메뉴 -->
+    <string name="sort">정렬</string>
+    <string name="sort_newest">최신순</string>
+    <string name="sort_oldest">오래된순</string>
+    <string name="sort_name">이름순</string>
+
+    <!-- 설정 메뉴 -->
+    <string name="settings">설정</string>
+    <string name="column_count">열 개수</string>
+    <string name="column_count_format">열 개수: %1$d</string>
+    <string name="theme">테마</string>
+    <string name="theme_system">시스템 기본값</string>
+    <string name="theme_light">라이트</string>
+    <string name="theme_dark">다크</string>
+    <string name="theme_amoled">AMOLED 블랙 (QuickPic 스타일)</string>
+
+    <!-- 미디어 뷰어 및 Exif 메타데이터 라벨 -->
+    <string name="info">정보</string>
+    <string name="info_title">상세 정보</string>
+    <string name="info_name">이름: %1$s</string>
+    <string name="info_size">크기: %1$s</string>
+    <string name="info_resolution">해상도: %1$s</string>
+    <string name="info_date">날짜: %1$s</string>
+    <string name="info_album">앨범: %1$s</string>
+    <string name="info_mime">형식: %1$s</string>
+    <string name="info_path">경로: %1$s</string>
+    <string name="set_as_wallpaper">배경화면으로 설정</string>
+    <string name="wallpaper_success">배경화면으로 설정되었습니다</string>
+    <string name="wallpaper_failed">배경화면 설정에 실패했습니다</string>
+
+    <!-- 상태 및 권한 안내 -->
+    <string name="empty_gallery">사진이 없습니다</string>
+    <string name="empty_albums">앨범이 없습니다</string>
+    <string name="item_not_found">항목을 찾을 수 없습니다</string>
+    <string name="permission_required_message">갤러리 사진을 표시하려면 저장소/미디어 권한이 필요합니다.</string>
+    <string name="grant_permission">권한 허용</string>
+</resources>
