@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -71,7 +72,6 @@ internal fun GalleryTopBar(
     state: GalleryScreenState,
     pickerMode: Boolean,
     allowMultiple: Boolean,
-    onPickItems: (List<MediaItem>) -> Unit,
     onCancelPicker: () -> Unit,
     albumFilter: String?,
     selection: Set<Long>,
@@ -91,7 +91,6 @@ internal fun GalleryTopBar(
             albumFilter = albumFilter,
             allowMultiple = allowMultiple,
             selection = selection,
-            onPickItems = onPickItems,
             onCancelPicker = onCancelPicker,
             appBackgroundUri = appBackgroundUri
         )
@@ -136,7 +135,6 @@ private fun GalleryPickerTopBar(
     albumFilter: String?,
     allowMultiple: Boolean,
     selection: Set<Long>,
-    onPickItems: (List<MediaItem>) -> Unit,
     onCancelPicker: () -> Unit,
     appBackgroundUri: String?
 ) {
@@ -183,33 +181,21 @@ private fun GalleryPickerTopBar(
             }
 
             if (allowMultiple) {
-                // 전체 선택
-                IconButton(onClick = { vm.selectAllVisible() }) {
-                    Icon(Icons.Filled.SelectAll, contentDescription = stringResource(R.string.select_all))
+                // 전체 선택 (아이콘만으로는 뜻이 모호해서 글자 버튼으로)
+                TextButton(onClick = { vm.selectAllVisible() }) {
+                    Text(stringResource(R.string.select_all), fontWeight = FontWeight.SemiBold)
                 }
                 if (selection.isNotEmpty()) {
                     // 선택 해제
                     IconButton(onClick = { vm.clearSelection() }) {
                         Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.deselect))
                     }
-                    // 완료 버튼
-                    Button(
-                        onClick = {
-                            val selectedItems = vm.getSelectedMediaItems()
-                            if (selectedItems.isNotEmpty()) {
-                                onPickItems(selectedItems)
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.padding(end = 8.dp)
-                    ) {
-                        Text(stringResource(R.string.gallery_picker_done_count, selection.size), fontWeight = FontWeight.Bold)
-                    }
                 }
+                // 완료는 화면 아래 고정 바(GalleryPickerBottomBar)에서
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = if (appBackgroundUri != null) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f) else MaterialTheme.colorScheme.surfaceVariant
+            containerColor = if (appBackgroundUri != null) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = READABLE_SURFACE_ALPHA) else MaterialTheme.colorScheme.surfaceVariant
         )
     )
 }
@@ -482,8 +468,9 @@ private fun GalleryDefaultTopBar(
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = if (appBackgroundUri != null) Color.Transparent else MaterialTheme.colorScheme.surface,
-            scrolledContainerColor = if (appBackgroundUri != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
+            // 배경 이미지 위에서도 제목·개수가 읽히도록 불투명 표면 (배경 이미지가 없으면 예전 그대로)
+            containerColor = if (appBackgroundUri != null) MaterialTheme.colorScheme.surface.copy(alpha = READABLE_SURFACE_ALPHA) else MaterialTheme.colorScheme.surface,
+            scrolledContainerColor = if (appBackgroundUri != null) MaterialTheme.colorScheme.surface.copy(alpha = READABLE_SURFACE_ALPHA) else MaterialTheme.colorScheme.surfaceContainer
         )
     )
 }

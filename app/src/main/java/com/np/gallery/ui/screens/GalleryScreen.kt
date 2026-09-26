@@ -131,7 +131,6 @@ fun GalleryScreen(
                     state = state,
                     pickerMode = pickerMode,
                     allowMultiple = allowMultiple,
-                    onPickItems = onPickItems,
                     onCancelPicker = onCancelPicker,
                     albumFilter = albumFilter,
                     selection = selection,
@@ -142,6 +141,16 @@ fun GalleryScreen(
                     columns = columns,
                     appBackgroundUri = appBackgroundUri
                 )
+            },
+            bottomBar = {
+                // 외부 앱 다중 선택 피커: 선택 개수 + 완료 버튼을 내비게이션 영역 위에 고정
+                if (pickerMode && allowMultiple) {
+                    GalleryPickerBottomBar(
+                        vm = vm,
+                        selectedCount = selection.size,
+                        onPickItems = onPickItems
+                    )
+                }
             }
         ) { padding ->
             Column(
@@ -159,7 +168,10 @@ fun GalleryScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.readableOverBackground(appBackgroundUri != null)
+                            ) {
                                 Text(stringResource(R.string.gallery_permission_required), style = MaterialTheme.typography.titleMedium)
                                 IconButton(
                                     onClick = onRequestPermission,

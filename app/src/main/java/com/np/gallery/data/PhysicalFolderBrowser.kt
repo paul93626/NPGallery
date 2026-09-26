@@ -134,6 +134,12 @@ internal class PhysicalFolderBrowser(
             } else {
                 childFiles?.sumOf { mediaByDir[it.absolutePath]?.size ?: 0 } ?: 0
             }
+            // effectiveMediaCount와 같은 집합에서 동영상만 센다 (사진 = 나머지)
+            val effectiveVideoCount = if (visibleMediaInDir.isNotEmpty()) {
+                visibleMediaInDir.count { it.isVideo }
+            } else {
+                childFiles?.sumOf { child -> mediaByDir[child.absolutePath]?.count { it.isVideo } ?: 0 } ?: 0
+            }
 
             // 커버 썸네일:
             // 1순위: subDir 직접 미디어 중 최신
@@ -160,7 +166,9 @@ internal class PhysicalFolderBrowser(
                 depth = depth,
                 hasSubFolders = hasChildDirs,
                 subFolderCount = childCount,
-                subFolders = emptyList()
+                subFolders = emptyList(),
+                photoCount = effectiveMediaCount - effectiveVideoCount,
+                videoCount = effectiveVideoCount
             )
         }
     }

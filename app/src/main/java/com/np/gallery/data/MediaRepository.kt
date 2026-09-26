@@ -293,11 +293,13 @@ class MediaRepository(context: Context) {
                         .maxByOrNull { it.dateTaken }
                 }
 
-                val count = if (isHidden) {
-                    list.size
+                val countedMedia = if (isHidden) {
+                    list
                 } else {
-                    list.count { !it.isHidden && !isFolderHidden(getDirectoryPath(it)) }
+                    list.filter { !it.isHidden && !isFolderHidden(getDirectoryPath(it)) }
                 }
+                val count = countedMedia.size
+                val videoCount = countedMedia.count { it.isVideo }
 
                 val customCover = getCustomFolderCover(fPath) ?: getCustomFolderCover(bucket)
                 val finalCoverUri = customCover?.let { Uri.parse(it) } ?: coverMedia?.uri
@@ -308,7 +310,9 @@ class MediaRepository(context: Context) {
                     count = count,
                     relativePath = sample?.relativePath ?: "",
                     folderPath = fPath,
-                    isHidden = isHidden
+                    isHidden = isHidden,
+                    photoCount = count - videoCount,
+                    videoCount = videoCount
                 )
             }
             .filter { it.count > 0 && it.coverUri != null }
@@ -389,14 +393,18 @@ class MediaRepository(context: Context) {
 
             val customCover = getCustomFolderCover(path) ?: getCustomFolderCover(name)
             val finalCover = customCover?.let { Uri.parse(it) } ?: directCover
+            val countedMedia = if (isPathHidden) mediaInDir else eligibleMedia
+            val videoCount = countedMedia.count { it.isVideo }
 
             return com.np.gallery.model.FolderNode(
                 path = path,
                 name = name,
                 parentPath = parent,
                 coverUri = finalCover,
-                mediaCount = if (isPathHidden) mediaInDir.size else eligibleMedia.size,
-                subFolders = subNodes
+                mediaCount = countedMedia.size,
+                subFolders = subNodes,
+                photoCount = countedMedia.size - videoCount,
+                videoCount = videoCount
             )
         }
 

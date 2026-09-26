@@ -1,5 +1,6 @@
 package com.np.gallery.ui.screens
 
+import android.net.Uri
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -43,22 +44,264 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.os.ConfigurationCompat
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.repeatCount
 import com.np.gallery.R
+import com.np.gallery.model.formatMediaCounts
 import com.np.gallery.ui.GalleryViewModel
 import com.np.gallery.ui.components.AutoResizeText
 import com.np.gallery.ui.components.bounceCombinedClickable
+import java.util.Locale
+
+// 앱 배경 이미지 위에 바로 그려지는 글자용 받침의 불투명도 (배경 사진과 대비 확보)
+internal const val READABLE_SURFACE_ALPHA = 0.92f
+
+// 사용자가 앱 배경 이미지를 지정했는지 (지정했을 때만 글자 받침을 깐다)
+@Composable
+internal fun rememberHasAppBackground(vm: GalleryViewModel): Boolean {
+    val appBackgroundUri by vm.appBackgroundUri.collectAsState()
+    return appBackgroundUri != null
+}
+
+// 배경 이미지 위 글자·헤더용 불투명 둥근 받침. enabled=false(배경 이미지 없음)면 아무것도 바꾸지 않는다.
+@Composable
+internal fun Modifier.readableOverBackground(enabled: Boolean): Modifier =
+    if (!enabled) {
+        this
+    } else {
+        this
+            .background(
+                MaterialTheme.colorScheme.surface.copy(alpha = READABLE_SURFACE_ALPHA),
+                RoundedCornerShape(12.dp)
+            )
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    }
+
+// 폴더 장수 문구 ("사진 N · 동영상 M"). 언어가 바뀌면 다시 만든다.
+@Composable
+internal fun rememberMediaCountText(photoCount: Int, videoCount: Int): String {
+    val resources = LocalContext.current.resources
+    val configuration = LocalConfiguration.current
+    return remember(photoCount, videoCount, configuration) {
+        val locale = ConfigurationCompat.getLocales(configuration)[0] ?: Locale.getDefault()
+        formatMediaCounts(
+            photoCount = photoCount,
+            videoCount = videoCount,
+            photoLabel = { n, formatted -> resources.getQuantityString(R.plurals.gallery_count_photos, n, formatted) },
+            videoLabel = { n, formatted -> resources.getQuantityString(R.plurals.gallery_count_videos, n, formatted) },
+            locale = locale
+        )
+    }
+}
+
+/**
+ * 폴더 카드 공용 모양 (앨범 그리드 + 탐색기 하위 폴더 카드).
+ * 썸네일이 카드 전체를 채우고, 이름(최대 2줄)과 장수는 아래쪽 검은 그라데이션 스크림 위에 흰 글씨로 올린다.
+ * 폴더 카드 투명도(folderCardAlpha)는 예전처럼 카드 바탕과 썸네일에 적용한다.
+ */
+@Composable
+internal fun FolderCoverCard(
+    name: String,
+    coverUri: Uri?,
+    countText: String,
+    folderCardAlpha: Float,
+    isHidden: Boolean,
+    isSelected: Boolean,
+    inSelectionMode: Boolean,
+    compact: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    placeholderTint: Color = MaterialTheme.colorScheme.onSurfaceVariant
+) {
+    val cardCorner = if (compact) 10.dp else 16.dp
+    val shape = RoundedCornerShape(cardCorner)
+    androidx.compose.material3.Card(
+        border = androidx.compose.foundation.BorderStroke(
+            if (isSelected) 2.5.dp else 1.dp,
+            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(0.84f)
+            .clip(shape)
+            .bounceCombinedClickable(
+                scaleDown = 0.92f,
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
+        shape = shape,
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f * folderCardAlpha)
+        )
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (coverUri != null) {
+                val context = LocalContext.current
+                val isCoverAnimated = com.np.gallery.ui.components.rememberIsAnimated(coverUri)
+                val coverRequest = remember(coverUri, isCoverAnimated) {
+                    ImageRequest.Builder(context)
+                        .data(coverUri)
+                        .apply {
+                            if (isCoverAnimated) {
+                                repeatCount(-1)
+                            } else {
+                                setParameter("is_thumbnail", true)
+                            }
+                        }
+                        .crossfade(true)
+                        .build()
+                }
+                AsyncImage(
+                    model = coverRequest,
+                    contentDescription = name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer(alpha = folderCardAlpha)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f))
+                        .graphicsLayer(alpha = folderCardAlpha),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.Folder,
+                        contentDescription = null,
+                        modifier = Modifier.size(if (compact) 32.dp else 44.dp),
+                        tint = placeholderTint
+                    )
+                }
+            }
+
+            // 하단 스크림 + 이름/장수 (사진 위에서 읽히도록 투명 -> 검정 72%)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                        )
+                    )
+                    .padding(
+                        start = if (compact) 5.dp else 8.dp,
+                        end = if (compact) 5.dp else 8.dp,
+                        top = if (compact) 12.dp else 20.dp,
+                        bottom = if (compact) 4.dp else 7.dp
+                    )
+            ) {
+                Text(
+                    text = name,
+                    style = (if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge)
+                        .copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (countText.isNotEmpty()) {
+                    Text(
+                        text = countText,
+                        style = if (compact) MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp) else MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // 숨김 폴더 배지
+            if (isHidden) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.75f),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(if (compact) 3.dp else 6.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.VisibilityOff,
+                            contentDescription = stringResource(R.string.gallery_cd_hidden_folder),
+                            tint = Color.White,
+                            modifier = Modifier.size(10.dp)
+                        )
+                        if (!compact) {
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = stringResource(R.string.gallery_hidden_badge),
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 다중 선택 모드 체크박스 오버레이
+            if (inSelectionMode) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                            else Color.Transparent
+                        )
+                )
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                ) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = isSelected,
+                        enter = scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)) + fadeIn(),
+                        exit = scaleOut() + fadeOut()
+                    ) {
+                        Icon(
+                            Icons.Filled.CheckCircle,
+                            contentDescription = stringResource(R.string.gallery_cd_selected),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .background(Color.White, CircleShape)
+                        )
+                    }
+                    if (!isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .background(Color.Black.copy(alpha = 0.35f), CircleShape)
+                                .border(1.5.dp, Color.White, CircleShape)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 // 폴더 그리드 모드 (폴더 카드 투명도는 여기서만 구독)
 @Composable
@@ -71,10 +314,12 @@ internal fun GalleryAlbumsGrid(
     pickerMode: Boolean
 ) {
     val folderCardAlpha by vm.folderCardAlpha.collectAsState()
+    val hasBackground = rememberHasAppBackground(vm)
     AlbumsGridView(
         albums = albums,
         columns = columns,
         folderCardAlpha = folderCardAlpha,
+        hasBackground = hasBackground,
         selectedFolders = selectedFolders,
         inSelectionMode = inSelection,
         onZoomColumns = { vm.setColumns(it) },
@@ -107,9 +352,11 @@ internal fun GalleryAlbumsList(
     pickerMode: Boolean
 ) {
     val folderCardAlpha by vm.folderCardAlpha.collectAsState()
+    val hasBackground = rememberHasAppBackground(vm)
     AlbumsListView(
         albums = albums,
         folderCardAlpha = folderCardAlpha,
+        hasBackground = hasBackground,
         selectedFolders = selectedFolders,
         inSelectionMode = inSelection,
         onAlbumClick = { album ->
@@ -131,6 +378,18 @@ internal fun GalleryAlbumsList(
     )
 }
 
+// 폴더 목록이 비었을 때 안내 (배경 이미지가 있으면 받침 위에)
+@Composable
+private fun AlbumsEmptyState(hasBackground: Boolean) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            stringResource(R.string.empty_albums),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.readableOverBackground(hasBackground)
+        )
+    }
+}
+
 // 앨범 그리드 뷰 (동적 열 수 및 핀치 줌 지원)
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -138,6 +397,7 @@ private fun AlbumsGridView(
     albums: List<com.np.gallery.model.Album>,
     columns: Int,
     folderCardAlpha: Float = 0.65f,
+    hasBackground: Boolean = false,
     selectedFolders: Set<String> = emptySet(),
     inSelectionMode: Boolean = false,
     onZoomColumns: (Int) -> Unit,
@@ -147,9 +407,7 @@ private fun AlbumsGridView(
     var accumulatedZoom by remember { mutableFloatStateOf(1f) }
 
     if (albums.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.empty_albums), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        AlbumsEmptyState(hasBackground)
     } else {
         Box(
             modifier = Modifier
@@ -168,8 +426,6 @@ private fun AlbumsGridView(
                 }
         ) {
             val gridSpacing = if (columns >= 5) 4.dp else 8.dp
-            val cardCorner = if (columns >= 5) 10.dp else 16.dp
-            val inset = if (columns >= 5) 3.dp else 5.dp
 
             androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                 columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(columns),
@@ -178,182 +434,24 @@ private fun AlbumsGridView(
                 horizontalArrangement = Arrangement.spacedBy(gridSpacing),
                 modifier = Modifier.fillMaxSize()
             ) {
-            items(albums, key = { it.key }) { album ->
-                val isSelected = (album.folderPath.isNotBlank() && album.folderPath in selectedFolders) || album.name in selectedFolders
-                // 글래스 카드: 반투명 카드 + 안쪽 썸네일 + 우상단 개수 배지 (탐색기 FolderCard와 같은 스타일)
-                androidx.compose.material3.Card(
-                    border = androidx.compose.foundation.BorderStroke(
-                        if (isSelected) 2.5.dp else 1.dp,
-                        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(cardCorner))
-                        .bounceCombinedClickable(
-                            scaleDown = 0.92f,
-                            onClick = { onAlbumClick(album) },
-                            onLongClick = { onAlbumLongClick(album) }
-                        ),
-                    shape = RoundedCornerShape(cardCorner),
-                    colors = androidx.compose.material3.CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f * folderCardAlpha)
+                items(albums, key = { it.key }) { album ->
+                    val isSelected = (album.folderPath.isNotBlank() && album.folderPath in selectedFolders) || album.name in selectedFolders
+                    FolderCoverCard(
+                        name = album.name,
+                        coverUri = album.coverUri,
+                        countText = rememberMediaCountText(album.photoCount, album.videoCount),
+                        folderCardAlpha = folderCardAlpha,
+                        isHidden = album.isHidden,
+                        isSelected = isSelected,
+                        inSelectionMode = inSelectionMode,
+                        compact = columns >= 5,
+                        onClick = { onAlbumClick(album) },
+                        onLongClick = { onAlbumLongClick(album) }
                     )
-                ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(inset)) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(cardCorner - inset))
-                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f))
-                            ) {
-                                if (album.coverUri != null) {
-                                    val context = LocalContext.current
-                                    val isCoverAnimated = com.np.gallery.ui.components.rememberIsAnimated(album.coverUri)
-                                    val coverRequest = remember(album.coverUri, isCoverAnimated) {
-                                        ImageRequest.Builder(context)
-                                            .data(album.coverUri)
-                                            .apply {
-                                                if (isCoverAnimated) {
-                                                    repeatCount(-1)
-                                                } else {
-                                                    setParameter("is_thumbnail", true)
-                                                }
-                                            }
-                                            .crossfade(true)
-                                            .build()
-                                    }
-                                    AsyncImage(
-                                        model = coverRequest,
-                                        contentDescription = album.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .graphicsLayer(alpha = folderCardAlpha)
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .graphicsLayer(alpha = folderCardAlpha),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            Icons.Filled.Folder,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(if (columns >= 5) 32.dp else 48.dp),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-
-                                // 숨김 폴더 배지 표시
-                                if (album.isHidden) {
-                                    Surface(
-                                        color = Color.Black.copy(alpha = 0.75f),
-                                        shape = CircleShape,
-                                        modifier = Modifier
-                                            .align(Alignment.TopStart)
-                                            .padding(if (columns >= 5) 3.dp else 6.dp)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.VisibilityOff,
-                                                contentDescription = stringResource(R.string.gallery_cd_hidden_folder),
-                                                tint = Color.White,
-                                                modifier = Modifier.size(10.dp)
-                                            )
-                                            if (columns < 5) {
-                                                Spacer(modifier = Modifier.width(3.dp))
-                                                Text(
-                                                    text = stringResource(R.string.gallery_hidden_badge),
-                                                    color = Color.White,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // 개수 배지 (선택 모드에서는 체크 표시가 이 자리를 씀)
-                                if (!inSelectionMode) {
-                                    Text(
-                                        text = "%,d".format(album.count),
-                                        style = if (columns >= 5) MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp) else MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(if (columns >= 5) 3.dp else 6.dp)
-                                            .background(Color.Black.copy(alpha = 0.55f), CircleShape)
-                                            .padding(horizontal = if (columns >= 5) 4.dp else 7.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
-                            AutoResizeText(
-                                text = album.name,
-                                style = (if (columns >= 5) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge).copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                modifier = Modifier.padding(
-                                    start = 4.dp,
-                                    end = 4.dp,
-                                    top = if (columns >= 5) 3.dp else 5.dp,
-                                    bottom = 1.dp
-                                )
-                            )
-                        }
-
-                        // 다중 선택 모드 체크박스 오버레이
-                        if (inSelectionMode) {
-                            Box(
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .background(
-                                        if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                                        else Color.Transparent
-                                    )
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(6.dp)
-                            ) {
-                                androidx.compose.animation.AnimatedVisibility(
-                                    visible = isSelected,
-                                    enter = scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)) + fadeIn(),
-                                    exit = scaleOut() + fadeOut()
-                                ) {
-                                    Icon(
-                                        Icons.Filled.CheckCircle,
-                                        contentDescription = stringResource(R.string.gallery_cd_selected),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .size(22.dp)
-                                            .background(Color.White, CircleShape)
-                                    )
-                                }
-                                if (!isSelected) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .background(Color.Black.copy(alpha = 0.35f), CircleShape)
-                                            .border(1.5.dp, Color.White, CircleShape)
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }
     }
-}
 }
 
 // 앨범 리스트 뷰 (가로 목록 형태)
@@ -362,15 +460,14 @@ private fun AlbumsGridView(
 private fun AlbumsListView(
     albums: List<com.np.gallery.model.Album>,
     folderCardAlpha: Float = 0.65f,
+    hasBackground: Boolean = false,
     selectedFolders: Set<String> = emptySet(),
     inSelectionMode: Boolean = false,
     onAlbumClick: (com.np.gallery.model.Album) -> Unit,
     onAlbumLongClick: (com.np.gallery.model.Album) -> Unit
 ) {
     if (albums.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.empty_albums), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        AlbumsEmptyState(hasBackground)
     } else {
         androidx.compose.foundation.lazy.LazyColumn(
             contentPadding = PaddingValues(bottom = 80.dp, top = 8.dp, start = 12.dp, end = 12.dp),
@@ -491,11 +588,11 @@ private fun AlbumsListView(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                         maxLines = 1,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Text(
-                                    text = stringResource(R.string.gallery_item_count_long, album.count),
+                                    text = rememberMediaCountText(album.photoCount, album.videoCount),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(top = 2.dp)

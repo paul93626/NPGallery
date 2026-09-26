@@ -17,7 +17,7 @@
     <string name="gallery_picker_select_items_count">항목 선택 (%1$d)</string>
     <string name="gallery_picker_select_photo">사진 선택</string>
     <string name="gallery_picker_select_media">사진/동영상 선택</string>
-    <string name="gallery_picker_done_count">완료 (%1$d)</string>
+    <string name="gallery_picker_done">완료</string>
     <string name="gallery_cd_exit_folder">폴더 나가기</string>
 
     <!-- 기본 상단 바 -->
@@ -114,11 +114,17 @@
     <string name="gallery_cd_expand_subfolders">하위 폴더 펼치기</string>
     <string name="gallery_subfolder_count">폴더 %1$d개</string>
     <string name="gallery_folder_empty">이 폴더에 항목이 없습니다</string>
-    <string name="gallery_explorer_summary_with_folders">폴더 %1$d개 · %2$,d장</string>
-    <string name="gallery_photo_count_grouped">%1$,d장</string>
-    <string name="gallery_subfolders_header">하위 폴더 (%1$d)</string>
-    <string name="gallery_current_folder_photos">현재 폴더의 사진 (%1$d개)</string>
-    <string name="gallery_current_folder_photos_desc">위 하위 폴더 내부의 사진이 아닌, 현재 경로에 직접 위치한 사진들입니다.</string>
+    <string name="gallery_explorer_section_subfolders">하위 폴더 · %1$s</string>
+    <string name="gallery_explorer_section_files">이 폴더의 파일 · %1$s</string>
+    <!-- 폴더 장수: %1$s는 천 단위 구분 기호가 들어간 숫자. 기본 리소스라 one도 둔다(영어 규칙으로 떨어지는 로캘 대비) -->
+    <plurals name="gallery_count_photos">
+        <item quantity="one">사진 %1$s</item>
+        <item quantity="other">사진 %1$s</item>
+    </plurals>
+    <plurals name="gallery_count_videos">
+        <item quantity="one">동영상 %1$s</item>
+        <item quantity="other">동영상 %1$s</item>
+    </plurals>
     <string name="gallery_cd_parent_folder">상위 폴더</string>
     <string name="gallery_folder_count_badge">폴더 %1$d</string>
 

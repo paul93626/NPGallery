@@ -85,6 +85,7 @@ import coil.request.ImageRequest
 import coil.request.repeatCount
 import com.np.gallery.R
 import com.np.gallery.model.FolderNode
+import com.np.gallery.model.MEDIA_COUNT_SEPARATOR
 import com.np.gallery.model.MediaItem
 import com.np.gallery.ui.GalleryViewModel
 import com.np.gallery.ui.components.AutoResizeText
@@ -167,6 +168,7 @@ private fun FolderTreeView(
     val selectedFolders by vm.selectedFolders.collectAsState()
     val inSelectionMode = selection.isNotEmpty() || selectedFolders.isNotEmpty()
     val haptic = LocalHapticFeedback.current
+    val hasBackground = rememberHasAppBackground(vm)
 
     // 선택된 폴더 내 미디어 목록 비동기 로드
     var selectedMedia by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
@@ -201,7 +203,8 @@ private fun FolderTreeView(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                        .readableOverBackground(hasBackground),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -249,7 +252,11 @@ private fun FolderTreeView(
                             .padding(vertical = 32.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(stringResource(R.string.gallery_no_directories), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            stringResource(R.string.gallery_no_directories),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.readableOverBackground(hasBackground)
+                        )
                     }
                 }
             } else {
@@ -261,6 +268,7 @@ private fun FolderTreeView(
                         node = node,
                         isExpanded = isExpanded,
                         isSelected = isSelected,
+                        hasBackground = hasBackground,
                         onToggleExpand = { onToggleExpand(node.path) },
                         onClick = {
                             onSelectFolder(node)
@@ -288,7 +296,8 @@ private fun FolderTreeView(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .readableOverBackground(hasBackground),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -339,7 +348,8 @@ private fun FolderTreeView(
                             Text(
                                 stringResource(R.string.gallery_folder_no_media),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.readableOverBackground(hasBackground)
                             )
                         }
                     } else {
@@ -408,6 +418,7 @@ private fun FolderTreeNodeRow(
     node: FolderNode,
     isExpanded: Boolean,
     isSelected: Boolean,
+    hasBackground: Boolean = false,
     onToggleExpand: () -> Unit,
     onClick: () -> Unit
 ) {
@@ -418,6 +429,11 @@ private fun FolderTreeNodeRow(
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(8.dp))
+            // 배경 이미지 위에서는 행마다 불투명 받침을 깔아 폴더명이 읽히게 함
+            .background(
+                if (hasBackground) MaterialTheme.colorScheme.surface.copy(alpha = READABLE_SURFACE_ALPHA)
+                else Color.Transparent
+            )
             .background(
                 if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                 else Color.Transparent
@@ -490,7 +506,7 @@ private fun FolderTreeNodeRow(
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
-                        text = stringResource(R.string.gallery_photo_count, node.mediaCount),
+                        text = rememberMediaCountText(node.photoCount, node.videoCount),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
@@ -572,11 +588,13 @@ private fun DirectoryBrowserView(
     val selectedFolders by vm.selectedFolders.collectAsState()
     val inSelectionMode = selection.isNotEmpty() || selectedFolders.isNotEmpty()
     val haptic = LocalHapticFeedback.current
+    val hasBackground = rememberHasAppBackground(vm)
 
     Column(modifier = Modifier.fillMaxSize()) {
         // 브레드크럼 경로 바
         ExplorerBreadcrumbBar(
             currentPath = currentPath,
+            hasBackground = hasBackground,
             onNavigateTo = { vm.setExplorerPath(it) },
             onNavigateUp = { vm.navigateExplorerUp() }
         )
@@ -588,7 +606,11 @@ private fun DirectoryBrowserView(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Text(stringResource(R.string.gallery_folder_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    stringResource(R.string.gallery_folder_empty),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.readableOverBackground(hasBackground)
+                )
             }
         } else {
             Box(
@@ -616,8 +638,17 @@ private fun DirectoryBrowserView(
                 ) {
                     // 큰 제목 헤더: 현재 폴더 이름 + 요약 (경로는 위 브레드크럼이 담당)
                     item(span = { GridItemSpan(columns) }) {
-                        val total = currentFolders.sumOf { it.mediaCount } + currentMedia.size
-                        Column(modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 6.dp)) {
+                        val photoTotal = currentFolders.sumOf { it.photoCount } + currentMedia.count { !it.isVideo }
+                        val videoTotal = currentFolders.sumOf { it.videoCount } + currentMedia.count { it.isVideo }
+                        val mediaSummary = rememberMediaCountText(photoTotal, videoTotal)
+                        val folderSummary = if (currentFolders.isNotEmpty()) {
+                            stringResource(R.string.gallery_subfolder_count, currentFolders.size)
+                        } else ""
+                        Column(
+                            modifier = Modifier
+                                .padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 6.dp)
+                                .readableOverBackground(hasBackground)
+                        ) {
                             Text(
                                 text = currentFolderName,
                                 style = MaterialTheme.typography.headlineMedium,
@@ -627,11 +658,9 @@ private fun DirectoryBrowserView(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (currentFolders.isNotEmpty()) {
-                                    stringResource(R.string.gallery_explorer_summary_with_folders, currentFolders.size, total)
-                                } else {
-                                    stringResource(R.string.gallery_photo_count_grouped, total)
-                                },
+                                text = listOf(folderSummary, mediaSummary)
+                                    .filter { it.isNotEmpty() }
+                                    .joinToString(MEDIA_COUNT_SEPARATOR),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -641,24 +670,12 @@ private fun DirectoryBrowserView(
                     // 하위 폴더 섹션 (사진 유무와 무관하게 모든 실제 폴더 표시)
                     if (currentFolders.isNotEmpty()) {
                         item(span = { GridItemSpan(columns) }) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ExplorerSectionHeader(
+                                icon = Icons.Filled.Folder,
+                                text = stringResource(R.string.gallery_explorer_section_subfolders, "%,d".format(currentFolders.size)),
+                                hasBackground = hasBackground,
                                 modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Folder,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.gallery_subfolders_header, currentFolders.size),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
+                            )
                         }
 
                         items(currentFolders, key = { "folder_${it.absolutePath}" }) { folder ->
@@ -666,6 +683,7 @@ private fun DirectoryBrowserView(
                             FolderCard(
                                 folder = folder,
                                 folderCardAlpha = folderCardAlpha,
+                                compact = columns >= 5,
                                 isSelected = isSelected,
                                 inSelectionMode = if (pickerMode) false else inSelectionMode,
                                 onClick = {
@@ -690,38 +708,15 @@ private fun DirectoryBrowserView(
                     // 현재 폴더 직속 미디어 섹션 (현재 들어간 폴더에 직접 위치한 사진들)
                     if (currentMedia.isNotEmpty()) {
                         item(span = { GridItemSpan(columns) }) {
-                            Column(
+                            ExplorerSectionHeader(
+                                icon = Icons.Filled.FolderOpen,
+                                text = stringResource(R.string.gallery_explorer_section_files, "%,d".format(currentMedia.size)),
+                                hasBackground = hasBackground,
                                 modifier = Modifier.padding(
-                                    start = 16.dp,
-                                    end = 16.dp,
-                                    top = if (currentFolders.isNotEmpty()) 16.dp else 8.dp,
+                                    top = if (currentFolders.isNotEmpty()) 12.dp else 4.dp,
                                     bottom = 4.dp
                                 )
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.FolderOpen,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.gallery_current_folder_photos, currentMedia.size),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                Text(
-                                    text = stringResource(R.string.gallery_current_folder_photos_desc),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                    modifier = Modifier.padding(start = 24.dp, top = 2.dp)
-                                )
-                            }
+                            )
                         }
 
                         items(currentMedia, key = { "media_${it.id}" }) { item ->
@@ -760,12 +755,17 @@ private fun DirectoryBrowserView(
 @Composable
 private fun ExplorerBreadcrumbBar(
     currentPath: String?,
+    hasBackground: Boolean = false,
     onNavigateTo: (String?) -> Unit,
     onNavigateUp: () -> Unit
 ) {
+    // 배경 이미지 위에서는 경로 글자가 사진에 묻히지 않게 불투명 둥근 받침을 깐다
     Surface(
-        color = Color.Transparent,
-        modifier = Modifier.fillMaxWidth()
+        color = if (hasBackground) MaterialTheme.colorScheme.surface.copy(alpha = READABLE_SURFACE_ALPHA) else Color.Transparent,
+        shape = if (hasBackground) RoundedCornerShape(12.dp) else androidx.compose.ui.graphics.RectangleShape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (hasBackground) Modifier.padding(horizontal = 8.dp, vertical = 2.dp) else Modifier)
     ) {
         Row(
             modifier = Modifier
@@ -832,150 +832,65 @@ private fun ExplorerBreadcrumbBar(
     }
 }
 
-// 폴더 카드 (글래스 스타일: 반투명 카드 + 안쪽 썸네일 + 카드 하단 이름 + 우상단 장수 배지)
+// 폴더 카드 (공용 FolderCoverCard: 썸네일이 카드를 채우고 이름·장수는 하단 스크림 위)
 @Composable
 private fun FolderCard(
     folder: FolderNode,
     folderCardAlpha: Float = 0.65f,
+    compact: Boolean = false,
     isSelected: Boolean = false,
     inSelectionMode: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {}
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    val countLabel = when {
-        folder.mediaCount > 0 -> "%,d".format(folder.mediaCount)
+    val mediaCountText = rememberMediaCountText(folder.photoCount, folder.videoCount)
+    val countText = when {
+        folder.mediaCount > 0 -> mediaCountText
         folder.subFolderCount > 0 -> stringResource(R.string.gallery_folder_count_badge, folder.subFolderCount)
         else -> stringResource(R.string.gallery_empty)
     }
-    Card(
-        shape = shape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f * folderCardAlpha)
-        ),
-        border = androidx.compose.foundation.BorderStroke(
-            if (isSelected) 2.5.dp else 1.dp,
-            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(0.84f)
-            .clip(shape)
-            .bounceCombinedClickable(
-                scaleDown = 0.92f,
-                onClick = onClick,
-                onLongClick = onLongClick
-            )
+    FolderCoverCard(
+        name = folder.name,
+        coverUri = folder.coverUri,
+        countText = countText,
+        folderCardAlpha = folderCardAlpha,
+        isHidden = false,
+        isSelected = isSelected,
+        inSelectionMode = inSelectionMode,
+        compact = compact,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        placeholderTint = if (folder.mediaCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    )
+}
+
+// 탐색기 섹션 헤더 (하위 폴더 / 이 폴더의 파일): 아이콘 + 한 줄, 배경 이미지 위에서는 받침 위에
+@Composable
+private fun ExplorerSectionHeader(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+    hasBackground: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier.readableOverBackground(hasBackground)
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize().padding(5.dp)) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f))
-                ) {
-                    if (folder.coverUri != null) {
-                        val context = LocalContext.current
-                        val isCoverAnimated = com.np.gallery.ui.components.rememberIsAnimated(folder.coverUri)
-                        val coverRequest = remember(folder.coverUri, isCoverAnimated) {
-                            ImageRequest.Builder(context)
-                                .data(folder.coverUri)
-                                .apply {
-                                    if (isCoverAnimated) {
-                                        repeatCount(-1)
-                                    } else {
-                                        setParameter("is_thumbnail", true)
-                                    }
-                                }
-                                .crossfade(true)
-                                .build()
-                        }
-                        AsyncImage(
-                            model = coverRequest,
-                            contentDescription = folder.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer(alpha = folderCardAlpha)
-                        )
-                    } else {
-                        Icon(
-                            Icons.Filled.Folder,
-                            contentDescription = null,
-                            tint = if (folder.mediaCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            modifier = Modifier
-                                .size(36.dp)
-                                .align(Alignment.Center)
-                        )
-                    }
-
-                    // 장수 배지 (선택 모드에서는 체크 표시가 이 자리를 씀)
-                    if (!inSelectionMode) {
-                        Text(
-                            text = countLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .background(Color.Black.copy(alpha = 0.55f), CircleShape)
-                                .padding(horizontal = 7.dp, vertical = 1.dp)
-                        )
-                    }
-                }
-                AutoResizeText(
-                    text = folder.name,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 5.dp, bottom = 1.dp)
-                )
-            }
-
-            // 다중 선택 모드 체크박스 오버레이
-            if (inSelectionMode) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                            else Color.Transparent
-                        )
-                )
-
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(10.dp)
-                ) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = isSelected,
-                        enter = androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium)) + androidx.compose.animation.fadeIn(),
-                        exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut()
-                    ) {
-                        Icon(
-                            Icons.Filled.CheckCircle,
-                            contentDescription = stringResource(R.string.gallery_cd_selected),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .size(24.dp)
-                                .background(Color.White, CircleShape)
-                        )
-                    }
-                    if (!isSelected) {
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .background(Color.Black.copy(alpha = 0.35f), CircleShape)
-                                .border(1.5.dp, Color.White, CircleShape)
-                        )
-                    }
-                }
-            }
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

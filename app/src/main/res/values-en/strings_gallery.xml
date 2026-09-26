@@ -17,7 +17,7 @@
     <string name="gallery_picker_select_items_count">Select items (%1$d)</string>
     <string name="gallery_picker_select_photo">Select a photo</string>
     <string name="gallery_picker_select_media">Select photos/videos</string>
-    <string name="gallery_picker_done_count">Done (%1$d)</string>
+    <string name="gallery_picker_done">Done</string>
     <string name="gallery_cd_exit_folder">Exit folder</string>
 
     <!-- Default top bar -->
@@ -114,11 +114,17 @@
     <string name="gallery_cd_expand_subfolders">Expand subfolders</string>
     <string name="gallery_subfolder_count">%1$d folders</string>
     <string name="gallery_folder_empty">This folder is empty</string>
-    <string name="gallery_explorer_summary_with_folders">%1$d folders · %2$,d items</string>
-    <string name="gallery_photo_count_grouped">%1$,d items</string>
-    <string name="gallery_subfolders_header">Subfolders (%1$d)</string>
-    <string name="gallery_current_folder_photos">Photos in this folder (%1$d)</string>
-    <string name="gallery_current_folder_photos_desc">Photos located directly in this folder, not inside the subfolders above.</string>
+    <string name="gallery_explorer_section_subfolders">Subfolders · %1$s</string>
+    <string name="gallery_explorer_section_files">Files in this folder · %1$s</string>
+    <!-- Folder counts: %1$s is the number with thousands separators -->
+    <plurals name="gallery_count_photos">
+        <item quantity="one">%1$s photo</item>
+        <item quantity="other">%1$s photos</item>
+    </plurals>
+    <plurals name="gallery_count_videos">
+        <item quantity="one">%1$s video</item>
+        <item quantity="other">%1$s videos</item>
+    </plurals>
     <string name="gallery_cd_parent_folder">Parent folder</string>
     <string name="gallery_folder_count_badge">%1$d folders</string>
 

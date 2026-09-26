@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -24,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +51,7 @@ internal fun GalleryMediaGrid(
     mimeTypeFilter: String?
 ) {
     val groupByDate by vm.groupByDate.collectAsState()
+    val hasBackground = rememberHasAppBackground(vm)
     var accumulatedZoom by remember { mutableFloatStateOf(1f) }
 
     Box(
@@ -96,7 +99,7 @@ internal fun GalleryMediaGrid(
                         key = "header_$dateLabel",
                         span = { GridItemSpan(columns) }
                     ) {
-                        TimelineHeader(dateLabel = dateLabel, count = groupList.size)
+                        TimelineHeader(dateLabel = dateLabel, count = groupList.size, hasBackground = hasBackground)
                     }
 
                     // 그룹 내 사진/동영상 아이템
@@ -174,6 +177,7 @@ internal fun GalleryMediaGrid(
 @Composable
 internal fun GalleryEmptyState(vm: GalleryViewModel) {
     val query by vm.query.collectAsState()
+    val hasBackground = rememberHasAppBackground(vm)
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
@@ -181,22 +185,26 @@ internal fun GalleryEmptyState(vm: GalleryViewModel) {
         Text(
             if (query.isNotBlank()) stringResource(R.string.no_search_results) else stringResource(R.string.gallery_no_media_to_show),
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.readableOverBackground(hasBackground)
         )
     }
 }
 
-// 타임라인 스티키 헤더 컴포넌트
+// 타임라인 스티키 헤더 컴포넌트 (배경 이미지가 있으면 불투명 둥근 받침 위에)
 @Composable
-private fun TimelineHeader(dateLabel: String, count: Int) {
+private fun TimelineHeader(dateLabel: String, count: Int, hasBackground: Boolean = false) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 6.dp),
-        color = Color.Transparent
+        color = if (hasBackground) MaterialTheme.colorScheme.surface.copy(alpha = READABLE_SURFACE_ALPHA) else Color.Transparent,
+        shape = if (hasBackground) RoundedCornerShape(12.dp) else RectangleShape
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (hasBackground) Modifier.padding(horizontal = 10.dp, vertical = 6.dp) else Modifier),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
