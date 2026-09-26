@@ -90,29 +90,6 @@
     <string name="settings_diy_add_palette">Add palette</string>
 
     <!-- In-app photo picker -->
-    <string name="settings_picker_hidden_shown_toast">Hidden folders and photos are now shown.</string>
-    <string name="settings_picker_cd_back_to_folders">Back to folder list</string>
-    <string name="settings_picker_title_hidden">Choose from hidden folders</string>
-    <string name="settings_picker_title">Choose background photo</string>
-    <string name="settings_picker_all_photos">All photos</string>
-    <string name="settings_picker_unhidden_badge">Unhidden</string>
-    <string name="settings_picker_hidden_folder_count">%1$d hidden folders</string>
-    <string name="settings_picker_subtitle">Pick a folder or choose from all photos.</string>
-    <string name="settings_picker_select_from_count">Choose from %1$d photos</string>
-    <string name="settings_picker_hidden_concealed_toast">Hidden files are hidden again.</string>
-    <string name="settings_picker_cd_conceal_hidden">Hide hidden folders</string>
-    <string name="settings_picker_cd_show_hidden">Show hidden folders</string>
-    <string name="settings_picker_empty_gallery">No photos in the gallery.</string>
-    <string name="settings_picker_chip_folders">📁 Folders (%1$d)</string>
-    <string name="settings_picker_chip_hidden">🔒 Hidden (%1$d)</string>
-    <string name="settings_picker_chip_all_photos">🖼️ All photos (%1$d)</string>
-    <string name="settings_picker_hidden_empty">No photos in hidden folders.</string>
-    <string name="settings_picker_photo_count">%1$d photos</string>
-    <string name="settings_picker_chip_folder_list">📁 Folder list</string>
-    <string name="settings_picker_chip_all">All (%1$d)</string>
-    <string name="settings_picker_verified_toast">Verified. Hidden folders and photos are now shown.</string>
-    <string name="settings_picker_cd_hidden_folder">Hidden folder</string>
-    <string name="settings_picker_hidden_badge">Hidden</string>
 
     <!-- 2. Folders -->
     <string name="settings_folders_rescan_toast">Media library rescanned.</string>

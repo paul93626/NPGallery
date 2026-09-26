@@ -90,29 +90,6 @@
     <string name="settings_diy_add_palette">팔레트 추가</string>
 
     <!-- 인앱 사진 선택기 -->
-    <string name="settings_picker_hidden_shown_toast">숨김 폴더 및 사진이 표시됩니다.</string>
-    <string name="settings_picker_cd_back_to_folders">폴더 목록으로 돌아가기</string>
-    <string name="settings_picker_title_hidden">숨김 폴더 사진 선택</string>
-    <string name="settings_picker_title">배경 사진 선택</string>
-    <string name="settings_picker_all_photos">전체 사진</string>
-    <string name="settings_picker_unhidden_badge">숨김 해제됨</string>
-    <string name="settings_picker_hidden_folder_count">%1$d개의 숨김 폴더</string>
-    <string name="settings_picker_subtitle">폴더를 선택하거나 전체 사진에서 고를 수 있습니다.</string>
-    <string name="settings_picker_select_from_count">%1$d장의 사진 중 선택</string>
-    <string name="settings_picker_hidden_concealed_toast">숨김 파일을 숨겼습니다.</string>
-    <string name="settings_picker_cd_conceal_hidden">숨김 폴더 숨기기</string>
-    <string name="settings_picker_cd_show_hidden">숨김 폴더 표시</string>
-    <string name="settings_picker_empty_gallery">갤러리에 사진이 없습니다.</string>
-    <string name="settings_picker_chip_folders">📁 폴더별 (%1$d개)</string>
-    <string name="settings_picker_chip_hidden">🔒 숨김 폴더 (%1$d개)</string>
-    <string name="settings_picker_chip_all_photos">🖼️ 전체 사진 (%1$d장)</string>
-    <string name="settings_picker_hidden_empty">숨김 폴더에 사진이 없습니다.</string>
-    <string name="settings_picker_photo_count">%1$d장</string>
-    <string name="settings_picker_chip_folder_list">📁 폴더 목록</string>
-    <string name="settings_picker_chip_all">전체 (%1$d)</string>
-    <string name="settings_picker_verified_toast">인증되었습니다. 숨김 폴더 및 사진이 표시됩니다.</string>
-    <string name="settings_picker_cd_hidden_folder">숨김 폴더</string>
-    <string name="settings_picker_hidden_badge">숨김</string>
 
     <!-- 2. 폴더별 -->
     <string name="settings_folders_rescan_toast">미디어 라이브러리를 다시 스캔했습니다.</string>
