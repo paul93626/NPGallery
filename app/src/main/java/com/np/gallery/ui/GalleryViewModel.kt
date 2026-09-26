@@ -8,8 +8,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.np.gallery.R
 import com.np.gallery.data.FavoritesStore
 import com.np.gallery.data.MediaRepository
 import com.np.gallery.model.Album
@@ -57,6 +59,13 @@ data class ClipboardState(
 
 // 갤러리 화면 상태/액션 담당
 class GalleryViewModel(application: Application) : AndroidViewModel(application) {
+
+    // 사용자에게 보이는 문구. 단위 테스트의 mock Application은 getString이 null을 돌려주므로 ""로 대체한다.
+    // (getString은 @NonNull 선언이라, 결과를 String?으로 받아야 null 대비 분기가 실제로 남는다)
+    private fun str(@StringRes id: Int, vararg args: Any): String {
+        val s: String? = getApplication<Application>().getString(id, *args)
+        return s ?: ""
+    }
 
     private val prefs =
         application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -377,7 +386,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     ) { list, isGrouped ->
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             if (!isGrouped) {
-                if (list.isEmpty()) emptyMap() else mapOf("전체" to list)
+                if (list.isEmpty()) emptyMap() else mapOf(str(R.string.core_timeline_all) to list)
             } else {
                 groupItemsByDate(list)
             }
@@ -732,7 +741,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun hideFolder(folderPath: String) {
-        if (!requireAllFilesAccess("폴더 숨기기")) return
+        if (!requireAllFilesAccess(str(R.string.core_feature_hide_folder))) return
         viewModelScope.launch {
             repository.hideFolder(folderPath)
             load()
@@ -740,7 +749,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun unhideFolder(folderPath: String) {
-        if (!requireAllFilesAccess("폴더 숨김 해제")) return
+        if (!requireAllFilesAccess(str(R.string.core_feature_unhide_folder))) return
         viewModelScope.launch {
             repository.unhideFolder(folderPath)
             load()
@@ -786,7 +795,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // 폴더 이름 변경
     fun renameFolder(folderPath: String, newName: String, onResult: (Boolean, String) -> Unit) {
-        if (!requireAllFilesAccess("폴더 이름 변경")) return
+        if (!requireAllFilesAccess(str(R.string.core_feature_rename_folder))) return
         viewModelScope.launch {
             _isLoading.value = true
             try {
@@ -807,7 +816,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                         // 미디어스캐너가 늦게 끝나도 mediaStoreObserver가 변경을 받아 다시 읽는다
                     },
                     onFailure = { err ->
-                        onResult(false, err.message ?: "폴더 이름 변경에 실패했습니다.")
+                        onResult(false, err.message ?: str(R.string.core_rename_folder_failed))
                     }
                 )
             } finally {
@@ -830,7 +839,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // 클립보드: 이동 대기 (권한이 없으면 false — 호출 측은 안내 토스트를 띄우지 않음)
     fun startMoveSelection(): Boolean {
-        if (!requireAllFilesAccess("파일 이동")) return false
+        if (!requireAllFilesAccess(str(R.string.core_feature_move_files))) return false
         val selectedMedia = getSelectedMediaItems()
         val selectedDirs = _selectedFolders.value.toList()
         if (selectedMedia.isNotEmpty() || selectedDirs.isNotEmpty()) {
@@ -847,7 +856,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // 클립보드: 복사 대기
     fun startCopySelection(): Boolean {
-        if (!requireAllFilesAccess("파일 복사")) return false
+        if (!requireAllFilesAccess(str(R.string.core_feature_copy_files))) return false
         val selectedMedia = getSelectedMediaItems()
         val selectedDirs = _selectedFolders.value.toList()
         if (selectedMedia.isNotEmpty() || selectedDirs.isNotEmpty()) {
@@ -868,7 +877,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // 현재 디렉토리에 붙여넣기(이동 또는 복사) 실행
     fun executePasteToCurrent(targetDir: File, onDone: (Int) -> Unit) {
-        if (!requireAllFilesAccess("붙여넣기")) return
+        if (!requireAllFilesAccess(str(R.string.core_feature_paste))) return
         val state = _clipboard.value ?: run {
             onDone(0)
             return
@@ -1085,7 +1094,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                         withContext(Dispatchers.Main) {
                             android.widget.Toast.makeText(
                                 getApplication(),
-                                "${totalFailures}개 항목을 휴지통으로 이동하지 못했습니다.",
+                                str(R.string.core_trash_move_failed_count, totalFailures),
                                 android.widget.Toast.LENGTH_LONG
                             ).show()
                         }
@@ -1205,7 +1214,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // 선택 항목 다른 폴더로 이동
     fun moveSelectedItems(targetDir: java.io.File, onDone: (Int) -> Unit) {
-        if (!requireAllFilesAccess("파일 이동")) return
+        if (!requireAllFilesAccess(str(R.string.core_feature_move_files))) return
         val selectedMedia = getSelectedMediaItems()
         if (selectedMedia.isEmpty()) {
             onDone(0)
@@ -1232,7 +1241,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // 선택 항목 다른 폴더로 복사
     fun copySelectedItems(targetDir: java.io.File, onDone: (Int) -> Unit) {
-        if (!requireAllFilesAccess("파일 복사")) return
+        if (!requireAllFilesAccess(str(R.string.core_feature_copy_files))) return
         val selectedMedia = getSelectedMediaItems()
         if (selectedMedia.isEmpty()) {
             onDone(0)
@@ -1253,7 +1262,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // 새 앨범(폴더) 생성 및 선택 항목 이동
     fun createNewAlbum(targetDir: File, moveSelected: Boolean, onDone: (Boolean) -> Unit) {
-        if (!requireAllFilesAccess(if (moveSelected) "새 폴더로 이동" else "새 폴더 만들기")) return
+        if (!requireAllFilesAccess(str(if (moveSelected) R.string.core_feature_move_to_new_folder else R.string.core_feature_create_folder))) return
         viewModelScope.launch {
             _isLoading.value = true
             try {
@@ -1377,7 +1386,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                         loadTrash()
                     } else {
                         withContext(Dispatchers.Main) {
-                            android.widget.Toast.makeText(getApplication(), "휴지통 이동에 실패했습니다.", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(getApplication(), str(R.string.core_trash_move_failed), android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }
                     load()
@@ -1482,13 +1491,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         createSender: (List<Uri>) -> IntentSender?
     ) {
         if (_isDeleteInProgress.value || _pendingDeleteOp.value != null) {
-            showToast("진행 중인 작업이 끝난 뒤 다시 시도해 주세요.")
+            showToast(str(R.string.core_retry_after_current_task))
             return
         }
         val uris = items.map { Uri.parse(it.trashPath) }
         val sender = try { createSender(uris) } catch (_: Exception) { null }
         if (sender == null) {
-            showToast("시스템 휴지통 항목을 처리하지 못했습니다.")
+            showToast(str(R.string.core_system_trash_failed))
             return
         }
         _isDeleteInProgress.value = true
@@ -1528,14 +1537,19 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         val result = LinkedHashMap<String, MutableList<MediaItem>>()
         val nowCal = Calendar.getInstance()
         val itemCal = Calendar.getInstance()
-        val yearMonthFormat = SimpleDateFormat("yyyy년 M월", Locale.KOREA)
+        val yearMonthFormat = SimpleDateFormat(
+            str(R.string.core_timeline_month_format),
+            Locale.forLanguageTag(str(R.string.core_timeline_month_locale))
+        )
+        val todayLabel = str(R.string.core_timeline_today)
+        val yesterdayLabel = str(R.string.core_timeline_yesterday)
         val monthCache = HashMap<Int, String>()
 
         for (item in items) {
             itemCal.timeInMillis = item.dateTaken
             val label = when {
-                isSameDay(nowCal, itemCal) -> "오늘"
-                isYesterday(nowCal, itemCal) -> "어제"
+                isSameDay(nowCal, itemCal) -> todayLabel
+                isYesterday(nowCal, itemCal) -> yesterdayLabel
                 else -> {
                     val key = itemCal.get(Calendar.YEAR) * 100 + itemCal.get(Calendar.MONTH)
                     monthCache.getOrPut(key) {

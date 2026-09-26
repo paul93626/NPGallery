@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sort / view mode labels (model enums) -->
+    <string name="core_sort_name_asc">Name (A-Z)</string>
+    <string name="core_sort_name_desc">Name (Z-A)</string>
+    <string name="core_sort_size_desc">Largest first</string>
+    <string name="core_sort_size_asc">Smallest first</string>
+    <string name="core_folder_sort_newest">Latest photo</string>
+    <string name="core_folder_sort_count_desc">Most items</string>
+    <string name="core_folder_sort_count_asc">Fewest items</string>
+    <string name="core_view_mode_albums_grid">Folder grid</string>
+    <string name="core_view_mode_albums_list">Folder list</string>
+    <string name="core_view_mode_explorer">Folder explorer</string>
+    <string name="core_view_mode_timeline">All photos</string>
+
+    <!-- Timeline group headers -->
+    <string name="core_timeline_all">All</string>
+    <string name="core_timeline_today">Today</string>
+    <string name="core_timeline_yesterday">Yesterday</string>
+    <!-- SimpleDateFormat pattern and its locale tag -->
+    <string name="core_timeline_month_format">MMMM yyyy</string>
+    <string name="core_timeline_month_locale">en</string>
+
+    <!-- Features that need "All files access" -->
+    <string name="core_feature_hide_folder">Hide folder</string>
+    <string name="core_feature_unhide_folder">Unhide folder</string>
+    <string name="core_feature_rename_folder">Rename folder</string>
+    <string name="core_feature_move_files">Move files</string>
+    <string name="core_feature_copy_files">Copy files</string>
+    <string name="core_feature_paste">Paste</string>
+    <string name="core_feature_move_to_new_folder">Move to new folder</string>
+    <string name="core_feature_create_folder">Create folder</string>
+
+    <!-- "All files access" permission dialog -->
+    <string name="core_all_files_access_title">\"All files access\" required</string>
+    <string name="core_all_files_access_message">\"%1$s\" moves or edits files and folders directly, so it needs \"All files access\" permission.\n\nViewing, sharing, deleting and the trash work without this permission.\n\nTurn on \"Allow\" for NP Gallery in Settings, then try again.</string>
+    <string name="core_go_to_settings">Open Settings</string>
+    <string name="core_later">Later</string>
+
+    <!-- Operation result toasts -->
+    <string name="core_rename_folder_failed">Couldn\'t rename the folder.</string>
+    <string name="core_trash_move_failed_count">Couldn\'t move %1$d items to the trash.</string>
+    <string name="core_trash_move_failed">Couldn\'t move to the trash.</string>
+    <string name="core_retry_after_current_task">Try again after the current task finishes.</string>
+    <string name="core_system_trash_failed">Couldn\'t process the system trash items.</string>
+
+    <!-- Folder rename errors (data/MediaFileOperations) -->
+    <string name="core_rename_error_empty">Enter a folder name.</string>
+    <string name="core_rename_error_invalid_chars">Folder names can\'t contain special characters (/, \\, :, *, ?, \", &lt;, &gt;, |).</string>
+    <string name="core_rename_error_not_found">The folder doesn\'t exist.</string>
+    <string name="core_rename_error_root">The top-level storage root can\'t be renamed.</string>
+    <string name="core_rename_error_no_parent">Couldn\'t find the parent folder.</string>
+    <string name="core_rename_error_exists">A folder with the same name already exists.</string>
+    <string name="core_rename_error_copy_failed">An error occurred while copying the folder. The operation was cancelled and the original was kept.</string>
+    <string name="core_rename_error_verify_failed">Verifying the copied files failed. The operation was cancelled and the original was kept.</string>
+    <string name="core_rename_error_register_failed">Registering the new files in MediaStore failed. The operation was cancelled and the original was kept safe.</string>
+    <string name="core_rename_error_source_not_deleted">Copied and registered at the new location, but the original folder couldn\'t be deleted.</string>
+
+    <!-- Media info -->
+    <string name="core_resolution_unknown">Unknown</string>
+    <string name="core_external_media">External media</string>
+</resources>
