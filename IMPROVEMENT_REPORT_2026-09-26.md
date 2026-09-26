@@ -9,6 +9,7 @@
 | 콜드 스타트 | `am start -W` 기준 첫 프레임 **481ms**, 크래시 없음 (변경 전 수치는 측정하지 않아 비교값 없음) |
 | 권한 | '모든 파일 접근'을 **시작 시 요구하지 않음**. 이동·복사·이름변경·숨김 등 실제로 필요한 기능을 누를 때만 요청. 삭제·휴지통은 이 권한 없이 동작 |
 | 설치 상태 | 기기에는 **release 빌드**(디버그 키 서명) 설치됨, 콜드 스타트 약 120ms. 정식 서명·코드 축소는 [6장](#6-release-빌드-설치-2026-09-26-1122) 참고 |
+| 5장 B~E | 적용 완료(2026-09-26 저녁) → [8장](#8-5장-be-적용-결과-2026-09-26-저녁). 단위 테스트 100/100, lint 통과, 기기 설치 |
 | 남은 일 | Play 스토어 배포 전 `MANAGE_EXTERNAL_STORAGE` 제거 등 → [5장 나중에 정리할 목록](#5-나중에-정리할-목록-2026-09-26-기준) |
 | 백업 | 변경 전 소스: `%USERPROFILE%\Documents\Coding\NP_Gallery_backup_20260926_1040.zip` (프로젝트에 git이 없어 zip으로 보관) |
 
@@ -168,7 +169,7 @@
 3. **`versionCode` 올리기** — 6장 3번.
 4. **Play Console 데이터 보안 양식** 작성(모든 앱 필수). 이 앱은 네트워크 전송이 없어 "수집 안 함"에 가깝지만, 제출 전에 의존 라이브러리까지 확인해야 한다.
 
-### B. 언제든 해도 되는 간단한 정리 (각 5분 이내)
+### B. 언제든 해도 되는 간단한 정리 — ✅ 적용 완료 (8장)
 
 - 매니페스트: `android:requestLegacyExternalStorage="true"` 삭제(targetSdk 30 이상에서 무시됨), `USE_FINGERPRINT` 삭제(폐기된 권한, `USE_BIOMETRIC`만 있으면 됨).
 - `app/build.gradle.kts` 1번째 줄의 안 쓰는 `import org.jetbrains.kotlin.gradle.dsl.JvmTarget` 삭제.
@@ -177,7 +178,7 @@
   - 도구 출력 폴더를 추적할지 결정(보통 제외).
   - 커밋 후에는 `NP_Gallery_backup_20260926_1040.zip`을 지워도 된다.
 
-### C. 버그·위험 (기능 변경 없음)
+### C. 버그·위험 (기능 변경 없음) — ✅ 적용 완료 (8장)
 
 - **썸네일 캐시 키에 수정 시각 없음**: 같은 URI의 파일을 편집·교체하면 옛 썸네일이 보일 수 있다. 이미지 fetcher 키에 `DATE_MODIFIED`를 넣어 동영상 fetcher와 맞출 것.
 - **숨김 폴더 비밀번호**: salt 없는 SHA-256이라 4자리 PIN은 즉시 풀린다 → PBKDF2 등으로 교체. `allowBackup="true"`라 백업에도 포함된다. 또한 실제 파일은 `.nomedia`만 붙어 다른 앱에서 보일 수 있으므로, UI 문구를 "잠금"이 아니라 "가림"으로 명확히 할 것.
@@ -185,7 +186,7 @@
 - **즐겨찾기 재매핑 한계**(2-3): 이동 직후 앱이 종료되면 복구되지 않는다. 근본 해결은 즐겨찾기를 경로 기준으로 저장하는 것. 토글마다 Set 전체를 SharedPreferences에 다시 쓰는 방식도 개수가 늘면 비효율적 → DataStore/Room 검토.
 - **권한 없는 상태 기기 검증**(4장 "확인하지 못한 것"): 모든 파일 접근을 끄고 삭제·휴지통·이동 안내 창을 실제로 확인할 것. A-1을 진행하면 어차피 필요하다.
 
-### D. 성능 (남은 것)
+### D. 성능 (남은 것) — ✅ 적용 완료, Baseline Profile만 보류 (8장)
 
 - **코드 축소(R8)** — 6장 2번.
 - **시작 시 색 번쩍임**: 창 테마가 기본 `Material3.DayNight`라 시스템 배경색 → 앱 팔레트로 바뀐다. SplashScreen API + 앱 배경색으로 창 배경 지정.
@@ -194,7 +195,7 @@
 - **Baseline Profile** — 6장 4번(우선순위 낮음).
 - 외부 변경 자동 반영: MediaStore `ContentObserver`로 바꾸고 "600ms 뒤 두 번째 `load()`" 임시방편 제거.
 
-### E. 코드 구조
+### E. 코드 구조 — ✅ 적용 완료 (8장)
 
 - 큰 파일 분리: `SettingsScreen`(약 2,100줄), `GalleryScreen`(약 2,000줄), `MediaRepository`(약 1,850줄), `GalleryViewModel`(약 1,350줄). 예: `FolderIndex`, `FileOps`(이동·복사·이름변경), `FavoritesStore`, 설정 ViewModel.
 - 이동/폴더 이동/이름변경의 "partial 복사 → 검증 → rename" 로직 4벌을 함수 하나로 통합(약 300줄 감소 예상). A-1을 하면 이 코드 대부분이 바뀌므로 **A-1과 함께 하거나 그 뒤에** 할 것.
@@ -203,7 +204,7 @@
 - 탐색기 보기 종류 `"tree"` / `"browser"` 문자열 → enum.
 - 화면 상태를 UiState 하나로 묶어 `GalleryScreen` 최상단의 상태 구독(약 40개) 정리.
 
-### F. 기능·UI 제안 (선택)
+### F. 기능·UI 제안 (선택) — 시안 검토 중
 
 - 기능: 이동·복사 후 되돌리기(Snackbar undo), 긴 작업의 진행률·취소, 검색 범위 확장(날짜·폴더·사진/동영상), 드래그 다중 선택.
 - UI: 폴더 카드 라벨이 썸네일의 약 40%를 가림 → 그라데이션 한 줄 또는 카드 아래로. 4열에서 폴더 이름 잘림("Screen recordin"). 배경 사진 위 반투명 덮개의 대비 부족. 개수 단위 "장" 고정 → "123개" 또는 "사진 120 · 동영상 3". 섹션 헤더 문구 축약. 피커 모드는 선택 개수 + "완료" 버튼을 하단 고정.
@@ -263,3 +264,63 @@
 
 ### 되돌리기
 프로젝트에 git이 없으므로, 필요하면 백업 zip의 `src`를 `app/src`로 덮어쓰면 변경 전 상태로 돌아간다. **앞으로를 위해 `git init` 후 커밋해 두기를 권장한다.**
+
+
+---
+
+## 8. 5장 B~E 적용 결과 (2026-09-26 저녁)
+
+이제 프로젝트는 git으로 관리한다(`main`). 커밋 단위로 되돌릴 수 있다.
+
+| 커밋 | 내용 |
+|---|---|
+| `a650632` | 기준점(오전 작업 상태) |
+| `6a01247` | B |
+| `8a2f3dd` | C |
+| `7562799` | D |
+| `db4ef81` | E-1 파일 분리 병합 |
+| `d99b20a` | 간헐 실패 테스트 수정 |
+| `6ba278e` | E-2 문자열 리소스화 병합 |
+| `faf3f74` | enum 표시명 리소스화, `ExplorerViewType`, lint 정리 |
+
+검증: 단위 테스트 **100/100**(77 → 100), `lintRelease` 오류 0, R8 release 빌드 기기 설치, 콜드 스타트 109~167ms(3회), 크래시 없음.
+
+### B. 간단한 정리
+- git 초기화. 스크린샷·도구 출력 폴더는 `.gitignore`.
+- 쓰지 않는 `JvmTarget` import 삭제.
+- **정정 1**: `requestLegacyExternalStorage`는 **유지**. minSdk 23이라 Android 10 기기에도 설치되고, Android 10에서는 targetSdk와 무관하게 이 값이 적용된다. 지우면 그 기기에서 파일 경로 기반 이동·복사가 깨진다.
+- **정정 2**: `USE_FINGERPRINT`는 지웠다가 `maxSdkVersion="28"`로 되살렸다. Android 9의 지문 확인(`FingerprintManager.hasEnrolledFingerprints`)이 이 권한을 요구한다(lint `MissingPermission`으로 확인).
+
+### C. 버그·위험
+- **썸네일 캐시 키** = URI + `수정시각_크기` + 해상도. 편집된 파일은 새 썸네일을 만든다. 동영상 fetcher는 content URI를 파일로 오인해 버전 키가 항상 비어 있었고, 캐시 적중 때도 요청마다 IPC를 했다. 둘 다 수정.
+- **숨김 PIN**: 무작위 salt + PBKDF2(API 26+ HmacSHA256, 그 이전 HmacSHA1). 예전 SHA-256 해시도 받아 주고, 확인 성공 시 새 형식으로 다시 저장한다. PIN은 `np_gallery_secure` 파일로 옮기고 백업 규칙(`res/xml/backup_rules.xml`, `data_extraction_rules.xml`)에서 제외. 설정 문구를 "앱 안에서만 가림, 파일은 암호화하지 않음"으로 수정.
+- **MediaStore에 없는 파일의 ID**: 64비트 FNV-1a, 2^62 이상 양수(`syntheticMediaId`). 예전 32비트 해시는 절반이 음수라 뷰어가 "외부 미디어"로 보고 삭제를 막았다.
+- **즐겨찾기**: 파일 경로 기반(`favorite_paths`)으로 바꾸고 `data/FavoritesStore.kt`로 분리. 이동·이름변경은 경로만 고쳐 즉시 저장한다. 예전 ID 기반 즐겨찾기는 첫 로드 때 1회 변환한다. 한계: 숨김 보기가 꺼진 상태에서 변환되면 숨김 파일 즐겨찾기는 옮겨지지 않는다.
+
+### D. 성능
+- **R8 + 리소스 축소**: `app/proguard-rules.pro`. release APK 17.2MB → 약 3.9MB.
+- **시작 화면 색**: 창 배경을 기본 팔레트 색으로(`values/`, `values-night/themes.xml`). 사용 중인 테마 배경색을 저장해 다음 실행 때 첫 프레임 전에 칠한다.
+- **썸네일 크기**: 표시 크기에 따라 256/512px.
+- **조회·정렬 중복 제거**: Android 10+는 MediaStore를 `Files` 한 번으로 조회(9 이하는 기존 2회). `visibleItems`는 이미 같은 순서면 다시 정렬하지 않는다.
+- **외부 변경 감지**: `ContentObserver`(700ms 디바운스)로 외부 변경을 반영하고, "600ms 뒤 두 번째 load()"를 제거.
+- **보류**: Baseline Profile. 벤치마크 모듈이 필요한데 현재 시작 시간(~120ms)에 비해 이득이 작다.
+
+### E. 코드 구조
+- **파일 분리**:
+  - `SettingsScreen`(2,214줄) → 7개 파일
+  - `GalleryScreen`(2,035줄) → 6개 파일
+  - `MediaRepository`(1,987줄) → `MediaStoreSync`, `PhysicalFolderBrowser`, `MediaFileOperations`, `SafeFileTransfer` 분리
+
+  분리된 파일은 모두 600줄 이하.
+- **안전 이동 로직 통합**: `safeTransferFile` 하나로 통일. 절차는 임시 파일 → 크기/SHA-256 검증 → rename → MediaStore 등록 → 원본 삭제이고, 등록 없이 원본을 지우는 조합은 코드에서 막는다. 테스트 9개 추가. `copyFolders`는 동작이 달라 그대로 두었다.
+- **썸네일 셀**: 갤러리·탐색기가 `ui/components/MediaThumbnailCell.kt` 하나를 같이 쓴다. 두 화면의 차이는 인자로 넘긴다.
+- **재구성 범위 축소**: `GalleryScreen` 최상단의 상태 구독 대부분을 실제로 쓰는 하위 컴포저블로 옮겼다. 메뉴나 대화상자를 열어도 화면 전체가 다시 그려지지 않는다.
+- **문자열 리소스화**: 한국어 문자열 약 600개를 `strings_gallery/settings/viewer/core.xml`로 옮기고, `values-en`에 영어 번역을 넣었다. 한국어 표시는 그대로다. `"기타"`, `"숨김 폴더"`, `"외부 미디어"`는 폴더 묶기·비교에 쓰는 데이터 키라서 한국어로 남겼다.
+- **enum 전환**: 정렬·보기 모드 이름은 `labelRes`로, 탐색기 보기 종류는 `ExplorerViewType` enum으로. 저장값 `"browser"`/`"tree"`는 호환된다.
+- **테스트**: `GalleryViewModelTest`가 가끔 실패하던 원인을 고쳤다. 앞 테스트의 viewModelScope 작업이 `resetMain` 뒤에 Main으로 돌아오던 문제다.
+
+### 남은 확인 (기기)
+- **권한 없는 상태**: '모든 파일 접근'을 끈 상태에서 삭제·휴지통·이동 안내가 동작하는지.
+- **즐겨찾기·PIN 변환**: 즐겨찾기와 PIN이 새 형식으로 옮겨졌는지. 숨김 모드 해제 1회, 즐겨찾기 화면에서 확인.
+- **영어 화면**: 영어 시스템 언어에서 레이아웃이 넘치지 않는지. 번역은 기기에서 보지 않았다.
+- **쓰지 않는 코드**: `SettingsPickerDialog.kt`의 `InAppPhotoPickerDialog`(약 600줄)는 호출하는 곳이 없다. 삭제 여부를 결정해야 한다.
