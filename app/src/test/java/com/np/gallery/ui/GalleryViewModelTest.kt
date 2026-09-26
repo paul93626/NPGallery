@@ -3,6 +3,7 @@ package com.np.gallery.ui
 import android.app.Application
 import android.content.ContentResolver
 import android.content.SharedPreferences
+import androidx.lifecycle.viewModelScope
 import com.np.gallery.model.PendingDeleteOperation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -87,6 +88,16 @@ class GalleryViewModelTest {
 
     @After
     fun tearDown() {
+        // viewModelScope에서 IO로 나간 작업(삭제 후 load/loadTrash 등)이 resetMain 뒤에 Main으로 돌아오면
+        // "main looper is not available"이 다음 테스트의 runTest에 잡혀 무작위로 실패했다. 먼저 끝내고 정리한다.
+        val vmJob = viewModel.viewModelScope.coroutineContext[kotlinx.coroutines.Job]
+        vmJob?.cancel()
+        val deadline = System.currentTimeMillis() + 3_000
+        while (vmJob != null && vmJob.children.any { !it.isCompleted } && System.currentTimeMillis() < deadline) {
+            testDispatcher.scheduler.advanceUntilIdle()
+            Thread.sleep(10)
+        }
+        testDispatcher.scheduler.advanceUntilIdle()
         Dispatchers.resetMain()
         tempDir.deleteRecursively()
     }
