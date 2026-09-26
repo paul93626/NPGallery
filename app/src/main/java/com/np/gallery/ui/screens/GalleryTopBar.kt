@@ -300,8 +300,8 @@ private fun GalleryDefaultTopBar(
                 ) {
                     val isFolders = viewMode == ViewMode.ALBUMS_GRID || viewMode == ViewMode.ALBUMS_LIST
                     val isTimeline = viewMode == ViewMode.TIMELINE
-                    val isTree = viewMode == ViewMode.EXPLORER && explorerViewType == "tree"
-                    val isExplorer = viewMode == ViewMode.EXPLORER && explorerViewType == "browser"
+                    val isTree = viewMode == ViewMode.EXPLORER && explorerViewType == com.np.gallery.model.ExplorerViewType.TREE
+                    val isExplorer = viewMode == ViewMode.EXPLORER && explorerViewType == com.np.gallery.model.ExplorerViewType.BROWSER
 
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.gallery_view_menu_folders, if (isFolders) "✓" else "")) },
@@ -324,7 +324,7 @@ private fun GalleryDefaultTopBar(
                         onClick = {
                             vm.setAlbumFilter(null)
                             vm.setViewMode(ViewMode.EXPLORER)
-                            vm.setExplorerViewType("tree")
+                            vm.setExplorerViewType(com.np.gallery.model.ExplorerViewType.TREE)
                             state.showViewModeMenu = false
                         }
                     )
@@ -333,7 +333,7 @@ private fun GalleryDefaultTopBar(
                         onClick = {
                             vm.setAlbumFilter(null)
                             vm.setViewMode(ViewMode.EXPLORER)
-                            vm.setExplorerViewType("browser")
+                            vm.setExplorerViewType(com.np.gallery.model.ExplorerViewType.BROWSER)
                             state.showViewModeMenu = false
                         }
                     )

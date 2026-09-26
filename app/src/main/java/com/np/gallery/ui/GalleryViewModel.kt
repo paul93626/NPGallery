@@ -154,7 +154,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     // 파일관리자+ 스타일 계층형 폴더 트리 상태
     val treeExpandedPaths = MutableStateFlow<Set<String>>(emptySet())
     val selectedTreeFolder = MutableStateFlow<com.np.gallery.model.FolderNode?>(null)
-    val explorerViewType = MutableStateFlow(loadExplorerViewType()) // "browser" (디렉토리 탐색기 - 기본) 또는 "tree" (폴더 트리)
+    val explorerViewType = MutableStateFlow(loadExplorerViewType())
 
     // 파일시스템 기반 평탄화된 트리 노드 목록 (사진 유무와 무관한 실제 물리 폴더 계층)
     val flattenedTreeNodes: StateFlow<List<com.np.gallery.model.FolderNode>> = combine(
@@ -522,9 +522,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         treeExpandedPaths.value = emptySet()
     }
 
-    fun setExplorerViewType(type: String) {
+    fun setExplorerViewType(type: com.np.gallery.model.ExplorerViewType) {
         explorerViewType.value = type
-        prefs.edit().putString(KEY_EXPLORER_VIEW_TYPE, type).apply()
+        prefs.edit().putString(KEY_EXPLORER_VIEW_TYPE, type.prefValue).apply()
     }
 
     fun getStorageRoot(): File {
@@ -953,7 +953,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
 
         if (viewMode.value == com.np.gallery.model.ViewMode.EXPLORER) {
-            val targetDir = if (explorerViewType.value == "tree") {
+            val targetDir = if (explorerViewType.value == com.np.gallery.model.ExplorerViewType.TREE) {
                 val node = selectedTreeFolder.value ?: return emptyList()
                 File(node.absolutePath)
             } else {
@@ -1671,8 +1671,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun loadExplorerViewType(): String {
-        return prefs.getString(KEY_EXPLORER_VIEW_TYPE, "browser") ?: "browser"
+    private fun loadExplorerViewType(): com.np.gallery.model.ExplorerViewType {
+        return com.np.gallery.model.ExplorerViewType.fromPref(prefs.getString(KEY_EXPLORER_VIEW_TYPE, null))
     }
 
     companion object {

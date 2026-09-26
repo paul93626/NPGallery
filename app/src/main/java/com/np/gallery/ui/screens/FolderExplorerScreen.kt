@@ -115,7 +115,7 @@ fun FolderExplorerScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         // 뷰 모드에 따른 화면 렌더링 (상단 앱바 드롭다운 메뉴로 제어)
-        if (explorerViewType == "tree") {
+        if (explorerViewType == com.np.gallery.model.ExplorerViewType.TREE) {
             // 트리 모드일 때만 구독: 탐색기 모드에서 물리 폴더 트리 순회가 매번 돌지 않도록
             val flattenedTreeNodes by vm.flattenedTreeNodes.collectAsState()
             FolderTreeView(
@@ -310,7 +310,7 @@ private fun FolderTreeView(
                         TextButton(
                             onClick = {
                                 vm.setExplorerPath(selectedFolder.path)
-                                vm.setExplorerViewType("browser")
+                                vm.setExplorerViewType(com.np.gallery.model.ExplorerViewType.BROWSER)
                             },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         ) {

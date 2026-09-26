@@ -229,7 +229,7 @@ private fun GallerySortDialog(vm: GalleryViewModel, state: GalleryScreenState, i
                                 }
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(order.label, style = MaterialTheme.typography.bodyLarge)
+                            Text(stringResource(order.labelRes), style = MaterialTheme.typography.bodyLarge)
                         }
                     }
                 } else {
@@ -253,7 +253,7 @@ private fun GallerySortDialog(vm: GalleryViewModel, state: GalleryScreenState, i
                                 }
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(order.label, style = MaterialTheme.typography.bodyLarge)
+                            Text(stringResource(order.labelRes), style = MaterialTheme.typography.bodyLarge)
                         }
                     }
                 }

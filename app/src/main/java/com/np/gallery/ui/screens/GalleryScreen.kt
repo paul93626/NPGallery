@@ -341,7 +341,7 @@ private fun GalleryBackHandler(
             viewMode == ViewMode.EXPLORER && selectedTreeFolder != null -> {
                 vm.selectTreeFolder(null)
             }
-            viewMode == ViewMode.EXPLORER && explorerViewType == "browser" && currentExplorerPath != null -> {
+            viewMode == ViewMode.EXPLORER && explorerViewType == com.np.gallery.model.ExplorerViewType.BROWSER && currentExplorerPath != null -> {
                 vm.navigateExplorerUp()
             }
             clipboard != null -> {
