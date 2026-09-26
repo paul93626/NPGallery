@@ -10,6 +10,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.np.gallery.data.FavoritesStore
 import com.np.gallery.data.MediaRepository
 import com.np.gallery.model.Album
 import com.np.gallery.model.AlbumViewMode
@@ -155,9 +156,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    // 즐겨찾기 (파일 절대경로 Set)
-    private val _favorites = MutableStateFlow<Set<String>>(loadFavorites())
-    val favorites: StateFlow<Set<String>> = _favorites.asStateFlow()
+    // 즐겨찾기 (파일 절대경로 Set) — 저장·이동 반영은 FavoritesStore가 담당
+    private val favoritesStore = FavoritesStore(prefs)
+    val favorites: StateFlow<Set<String>> = favoritesStore.favorites
 
     // 다중 선택 상태 (미디어 파일 및 폴더)
     private val _selection = MutableStateFlow<Set<Long>>(emptySet())
@@ -385,7 +386,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // 즐겨찾기된 아이템 목록
     val favoriteItems: StateFlow<List<MediaItem>> = combine(
-        _items, _favorites
+        _items, favoritesStore.favorites
     ) { allItems, favs ->
         if (favs.isEmpty()) emptyList() else allItems.filter { it.fullPath in favs }
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
@@ -450,7 +451,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
                 // 최신 세대 요청이고 현재 코루틴이 여전히 유효한 경우에만 상태 업데이트
                 if (currentGen == loadGeneration.get() && isActive) {
-                    migrateLegacyFavorites(result)
+                    favoritesStore.migrateLegacyIds(result)
                     val albums = repository.albumsOf(result, currentShowHidden)
                     val tree = repository.buildFolderTree(result)
                     itemsSortOrder = currentSort
@@ -799,7 +800,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                             oldAbs -> setAlbumFilter(newPath)
                             oldName -> setAlbumFilter(newName)
                         }
-                        remapFavoritePaths(oldAbs, newPath)
+                        favoritesStore.onFolderMoved(oldAbs, newPath)
                         load()
                         refreshCurrentExplorer()
                         onResult(true, newPath)
@@ -884,7 +885,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                         }
                         if (actualMoveItems.isNotEmpty()) {
                             val moveResult = repository.moveMediaItems(actualMoveItems, targetDir)
-                            rememberMovedFavorites(moveResult)
+                            favoritesStore.onItemsMoved(moveResult)
                             val movedCount = moveResult.successCount
                             count += movedCount
                             if (movedCount > 0) {
@@ -905,7 +906,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                             val folderResult = repository.moveFolders(actualMoveFolders, targetDir)
                             for (r in folderResult.results) {
                                 val target = r.targetPath
-                                if (r.isSuccess && target != null) remapFavoritePaths(File(r.item).absolutePath, target)
+                                if (r.isSuccess && target != null) favoritesStore.onFolderMoved(File(r.item).absolutePath, target)
                             }
                             count += folderResult.successCount
                         }
@@ -1214,7 +1215,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             _isLoading.value = true
             try {
                 val moveResult = repository.moveMediaItems(selectedMedia, targetDir)
-                rememberMovedFavorites(moveResult)
+                favoritesStore.onItemsMoved(moveResult)
                 val movedCount = moveResult.successCount
                 val movedIds = moveResult.successfulItems.map { it.id }.toSet()
                 _items.update { cur -> cur.filterNot { it.id in movedIds } }
@@ -1263,7 +1264,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     val selectedMedia = getSelectedMediaItems()
                     if (selectedMedia.isNotEmpty()) {
                         val moveResult = repository.moveMediaItems(selectedMedia, targetDir)
-                        rememberMovedFavorites(moveResult)
+                        favoritesStore.onItemsMoved(moveResult)
                         val movedIds = moveResult.successfulItems.map { it.id }.toSet()
                         _items.update { cur -> cur.filterNot { it.id in movedIds } }
                         currentViewerItems.update { list -> list?.filterNot { it.id in movedIds } }
@@ -1325,54 +1326,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // --- 즐겨찾기: 파일 절대경로로 저장 ---
-    // 예전에는 MediaStore ID로 저장해서, 파일을 옮기면 새 ID가 발급돼 즐겨찾기가 사라졌다.
-    // 경로로 저장하면 이동·이름변경 때 경로만 바꿔 주면 되고, 즉시 저장되므로 앱이 종료돼도 유지된다.
+    // --- 즐겨찾기: 파일 절대경로로 저장 (FavoritesStore에 위임) ---
     fun toggleFavorite(item: MediaItem) {
-        val key = item.fullPath.ifBlank { return }
-        _favorites.update { cur ->
-            (if (key in cur) cur - key else cur + key).also { saveFavorites(it) }
-        }
+        favoritesStore.toggle(item.fullPath)
     }
 
-    fun isFavorite(item: MediaItem): Boolean = item.fullPath.isNotBlank() && item.fullPath in _favorites.value
-
-    private fun rememberMovedFavorites(result: com.np.gallery.model.BatchOperationResult<MediaItem>) {
-        val moves = result.results.mapNotNull { r ->
-            val target = r.targetPath
-            if (r.isSuccess && target != null && r.item.fullPath.isNotBlank()) r.item.fullPath to target else null
-        }.toMap()
-        if (moves.isEmpty()) return
-        _favorites.update { cur ->
-            if (cur.none { it in moves }) cur
-            else cur.map { moves[it] ?: it }.toSet().also { saveFavorites(it) }
-        }
-    }
-
-    // 폴더 단위 이동/이름변경: oldDir 아래 즐겨찾기 경로의 앞부분을 newDir로 바꾼다
-    private fun remapFavoritePaths(oldDir: String, newDir: String) {
-        val oldPrefix = oldDir.trimEnd('/') + "/"
-        val newPrefix = newDir.trimEnd('/') + "/"
-        _favorites.update { cur ->
-            if (cur.none { it.startsWith(oldPrefix) }) cur
-            else cur.map { if (it.startsWith(oldPrefix)) newPrefix + it.removePrefix(oldPrefix) else it }
-                .toSet().also { saveFavorites(it) }
-        }
-    }
-
-    /** 예전 버전의 ID 기반 즐겨찾기를 첫 load() 결과로 경로 기반으로 옮긴다(1회). */
-    private fun migrateLegacyFavorites(items: List<MediaItem>) {
-        val legacy = prefs.getStringSet(KEY_FAVORITES_LEGACY_IDS, null) ?: return
-        val ids = legacy.mapNotNull { it.toLongOrNull() }.toSet()
-        val paths = items.asSequence()
-            .filter { it.fullPath.isNotBlank() }
-            // MediaStore ID, 또는 MediaStore에 없는 파일에 예전에 쓰던 32비트 경로 해시 ID
-            .filter { it.id in ids || it.fullPath.hashCode().toLong() in ids }
-            .map { it.fullPath }
-            .toSet()
-        _favorites.update { cur -> (cur + paths).also { saveFavorites(it) } }
-        prefs.edit().remove(KEY_FAVORITES_LEGACY_IDS).apply()
-    }
+    fun isFavorite(item: MediaItem): Boolean = favoritesStore.isFavorite(item.fullPath)
 
     fun deleteSingle(id: Long) {
         val allKnown = mutableMapOf<Long, MediaItem>()
@@ -1606,13 +1565,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     // --- 영속화 로드 및 저장 ---
 
 
-    private fun loadFavorites(): Set<String> =
-        prefs.getStringSet(KEY_FAVORITE_PATHS, emptySet())?.toSet() ?: emptySet()
-
-    private fun saveFavorites(favs: Set<String>) {
-        prefs.edit().putStringSet(KEY_FAVORITE_PATHS, favs).apply()
-    }
-
     private fun loadColumns(): Int =
         prefs.getInt(KEY_COLUMNS, 3).coerceIn(2, 6)
 
@@ -1724,8 +1676,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         private const val KEY_ALBUM_VIEW_MODE = "album_view_mode"
         private const val KEY_VIEW_MODE = "view_mode"
         private const val KEY_SLIDESHOW_INTERVAL = "slideshow_interval"
-        private const val KEY_FAVORITES_LEGACY_IDS = "favorites" // 예전 ID 기반 (migrateLegacyFavorites에서 1회 변환 후 삭제)
-        private const val KEY_FAVORITE_PATHS = "favorite_paths"
         private const val KEY_CUSTOM_PALETTES = "custom_palettes"
         private const val KEY_ACTIVE_CUSTOM_PALETTE = "active_custom_palette"
         private const val KEY_EXPLORER_VIEW_TYPE = "explorer_view_type"
