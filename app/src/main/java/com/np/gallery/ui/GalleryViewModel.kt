@@ -855,6 +855,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // 드래그 다중 선택: 계산된 선택 집합으로 통째로 교체
+    fun setSelection(ids: Set<Long>) {
+        _selection.value = ids
+    }
+
     fun toggleSelectFolder(path: String) {
         _selectedFolders.update { cur ->
             if (cur.contains(path)) cur - path else cur + path

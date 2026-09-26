@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,6 +36,8 @@ import com.np.gallery.R
 import com.np.gallery.model.MediaItem
 import com.np.gallery.ui.GalleryViewModel
 import com.np.gallery.ui.components.MediaThumbnailCell
+import com.np.gallery.ui.components.dragSelect
+import com.np.gallery.ui.components.rememberDragSelectState
 
 // 전체 사진 (타임라인 미디어 그리드) 또는 특정 앨범 진입 상태의 미디어 그리드
 @Composable
@@ -75,12 +78,28 @@ internal fun GalleryMediaGrid(
     ) {
         // 타임라인을 실제로 볼 때만 구독 → 탐색기 모드 시작 시 날짜 그룹핑 계산을 하지 않음
         val timelineItems by vm.timelineItems.collectAsState()
+        // 드래그 선택 범위는 화면에 보이는 미디어 순서 기준 (날짜 헤더 제외)
+        val orderedIds = remember(groupByDate, timelineItems, visibleItems) {
+            if (groupByDate) timelineItems.flatMap { (_, group) -> group.map { it.id } }
+            else visibleItems.map { it.id }
+        }
+        val gridState = rememberLazyGridState()
+        val dragSelectState = rememberDragSelectState(gridState)
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
+            state = gridState,
             contentPadding = PaddingValues(bottom = 80.dp, top = 2.dp, start = 2.dp, end = 2.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .dragSelect(
+                    state = dragSelectState,
+                    orderedIds = orderedIds,
+                    selection = { vm.selection.value },
+                    onSelectionChange = vm::setSelection,
+                    enabled = !pickerMode || allowMultiple
+                )
         ) {
             // 전체 / 사진 / 동영상 필터 칩 (피커 모드는 요청 MIME을 그대로 유지)
             if (!pickerMode) {
