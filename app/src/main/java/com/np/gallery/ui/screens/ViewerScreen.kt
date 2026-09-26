@@ -894,7 +894,7 @@ fun ViewerScreen(
             text = {
                 Text(
                     text = if (trashEnabled) {
-                        stringResource(R.string.viewer_delete_message_trash, currentItem.displayName, trashRetentionDays)
+                        stringResource(R.string.viewer_delete_message_trash, currentItem.displayName, vm.effectiveTrashRetentionDays(trashRetentionDays))
                     } else {
                         stringResource(R.string.viewer_delete_message_permanent, currentItem.displayName)
                     }

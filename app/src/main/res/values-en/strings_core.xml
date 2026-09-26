@@ -59,4 +59,5 @@
     <!-- Media info -->
     <string name="core_resolution_unknown">Unknown</string>
     <string name="core_external_media">External media</string>
+    <string name="core_system_trash_unindexed">Files not in the media library can\'t be moved to the trash without All files access, so they were skipped.</string>
 </resources>

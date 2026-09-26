@@ -1031,6 +1031,10 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                         }
                     }
                     val uris = (allTargetItems.map { it.uri }.filter { it.scheme == "content" } + scopedStorageFolderUris).distinct()
+                    // MediaStore에 없는 파일(file:// 항목)은 이 권한 없이 휴지통으로 보낼 수 없다 → 조용히 되살아나지 않게 안내
+                    if (allTargetItems.any { it.uri.scheme != "content" }) {
+                        showToast(str(R.string.core_system_trash_unindexed))
+                    }
                     val sender = repository.createTrashRequest(uris, trash = true)
                     if (sender != null) {
                         _pendingDeleteOp.value = PendingDeleteOperation(
@@ -1513,6 +1517,10 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private fun useSystemTrash(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()
 
+    /** 삭제 확인 창에 보여줄 보관 일수. 시스템 휴지통을 쓰면 설정값과 무관하게 시스템 기준(30일). */
+    fun effectiveTrashRetentionDays(configuredDays: Int): Int =
+        if (useSystemTrash()) SYSTEM_TRASH_RETENTION_DAYS else configuredDays
+
     private fun showToast(message: String) {
         viewModelScope.launch(Dispatchers.Main) {
             android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_SHORT).show()
@@ -1678,6 +1686,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     companion object {
         private const val PREFS_NAME = "np_gallery_prefs"
         private const val OBSERVER_DEBOUNCE_MS = 700L
+        private const val SYSTEM_TRASH_RETENTION_DAYS = 30 // Android MediaStore 휴지통 기본 만료
         private const val PREFS_SECURE_NAME = "np_gallery_secure" // res/xml/backup_rules.xml, data_extraction_rules.xml 에서 백업 제외
         private const val KEY_COLUMNS = "columns"
         private const val KEY_SORT = "sort"

@@ -286,7 +286,7 @@ private fun GalleryBulkDeleteDialog(vm: GalleryViewModel, state: GalleryScreenSt
         text = {
             Text(
                 if (trashEnabled) {
-                    stringResource(R.string.gallery_move_to_trash_message, totalSelectedCount, trashRetentionDays)
+                    stringResource(R.string.gallery_move_to_trash_message, totalSelectedCount, vm.effectiveTrashRetentionDays(trashRetentionDays))
                 } else {
                     stringResource(R.string.gallery_delete_permanently_message, totalSelectedCount)
                 }
