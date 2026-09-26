@@ -39,8 +39,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // R8 코드 축소·리소스 축소. 규칙은 app/proguard-rules.pro, 복원용 매핑은 build/outputs/mapping/release/mapping.txt
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

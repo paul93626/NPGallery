@@ -324,6 +324,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // items + 검색어 + 앨범필터 + 정렬 + MIME타입필터 조합
+    // _items가 어떤 정렬로 불러와졌는지 (load()가 _items와 함께 기록)
+    @Volatile private var itemsSortOrder: SortOrder? = null
+
     val visibleItems: StateFlow<List<MediaItem>> = combine(
         _items, query, albumFilter, sortOrder, mimeTypeFilter
     ) { list, q, filter, sort, mimeReq ->
@@ -354,7 +357,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     out = out.filter { it.isVideo && it.mimeType.lowercase() == mime }
                 }
             }
-            // 정렬
+            // 정렬: queryMedia가 이미 같은 순서로 정렬해 두었고 필터는 순서를 유지하므로, 순서가 바뀐 경우에만 다시 정렬
+            if (sort == itemsSortOrder) return@withContext out
             when (sort) {
                 SortOrder.NEWEST -> out.sortedByDescending { it.dateTaken }
                 SortOrder.OLDEST -> out.sortedBy { it.dateTaken }
@@ -400,6 +404,36 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private var observerReloadJob: kotlinx.coroutines.Job? = null
+
+    private val mediaStoreObserver = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            // 첫 로드 전(권한 요청 중 등)에는 무시. 연속 변경은 한 번으로 묶는다.
+            if (loadGeneration.get() == 0L) return
+            observerReloadJob?.cancel()
+            observerReloadJob = viewModelScope.launch {
+                kotlinx.coroutines.delay(OBSERVER_DEBOUNCE_MS)
+                load()
+                refreshCurrentExplorer()
+            }
+        }
+    }
+
+    override fun onCleared() {
+        try { getApplication<Application>().contentResolver.unregisterContentObserver(mediaStoreObserver) } catch (_: Exception) {}
+        super.onCleared()
+    }
+
+    init {
+        // 외부 앱(카메라·파일 관리자 등)이나 늦게 끝난 미디어스캐너의 변경을 받아 목록을 다시 읽는다.
+        // 예전에는 이동·붙여넣기·이름변경 뒤 600ms 기다렸다가 한 번 더 load()하는 방식이었다.
+        try {
+            application.contentResolver.registerContentObserver(
+                android.provider.MediaStore.Files.getContentUri("external"), true, mediaStoreObserver
+            )
+        } catch (_: Exception) {}
+    }
+
     private var loadJob: kotlinx.coroutines.Job? = null
     private val loadGeneration = AtomicLong(0L)
 
@@ -419,6 +453,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     migrateLegacyFavorites(result)
                     val albums = repository.albumsOf(result, currentShowHidden)
                     val tree = repository.buildFolderTree(result)
+                    itemsSortOrder = currentSort
                     _items.value = result
                     _albums.value = albums
                     _folderTree.value = tree
@@ -768,10 +803,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                         load()
                         refreshCurrentExplorer()
                         onResult(true, newPath)
-                        // 미디어스캐너 비동기 인덱싱 완료 보장을 위한 2차 갱신
-                        kotlinx.coroutines.delay(600)
-                        load()
-                        refreshCurrentExplorer()
+                        // 미디어스캐너가 늦게 끝나도 mediaStoreObserver가 변경을 받아 다시 읽는다
                     },
                     onFailure = { err ->
                         onResult(false, err.message ?: "폴더 이름 변경에 실패했습니다.")
@@ -890,10 +922,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 load()
                 refreshCurrentExplorer()
                 onDone(count)
-                // 삼성 One UI 미디어스캐너 비동기 인덱싱 완료 보장을 위한 2차 재동기화
-                kotlinx.coroutines.delay(600)
-                load()
-                refreshCurrentExplorer()
+                // 미디어스캐너 인덱싱이 늦게 끝나도 mediaStoreObserver가 변경을 받아 다시 읽는다
             } finally {
                 _isLoading.value = false
             }
@@ -1682,6 +1711,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     companion object {
         private const val PREFS_NAME = "np_gallery_prefs"
+        private const val OBSERVER_DEBOUNCE_MS = 700L
         private const val PREFS_SECURE_NAME = "np_gallery_secure" // res/xml/backup_rules.xml, data_extraction_rules.xml 에서 백업 제외
         private const val KEY_COLUMNS = "columns"
         private const val KEY_SORT = "sort"

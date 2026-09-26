@@ -39,6 +39,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import com.np.gallery.ui.theme.NPTheme
+import androidx.compose.ui.graphics.toArgb
 
 
 import androidx.compose.material3.ColorScheme
@@ -50,6 +51,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         _currentIntent.value = intent
+        // 지난번에 쓰던 테마 배경색으로 창을 먼저 칠해, 첫 Compose 프레임 전까지 색이 바뀌어 보이지 않게 한다
+        val windowPrefs = getSharedPreferences(WINDOW_PREFS, MODE_PRIVATE)
+        if (windowPrefs.contains(KEY_WINDOW_BG)) {
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(windowPrefs.getInt(KEY_WINDOW_BG, 0)))
+        }
         setContent {
             val appIntent by _currentIntent.collectAsState()
             val vm: GalleryViewModel = viewModel()
@@ -64,6 +70,13 @@ class MainActivity : ComponentActivity() {
                 amoledDark = amoledDark,
                 customColorScheme = activeCustomPalette?.toColorScheme()
             ) {
+                val windowBg = androidx.compose.material3.MaterialTheme.colorScheme.background.toArgb()
+                androidx.compose.runtime.SideEffect {
+                    if (windowPrefs.getInt(KEY_WINDOW_BG, 0) != windowBg || !windowPrefs.contains(KEY_WINDOW_BG)) {
+                        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(windowBg))
+                        windowPrefs.edit().putInt(KEY_WINDOW_BG, windowBg).apply()
+                    }
+                }
                 GalleryApp(
                     vm = vm,
                     intent = appIntent,
@@ -77,6 +90,11 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         _currentIntent.value = intent
+    }
+
+    private companion object {
+        const val WINDOW_PREFS = "np_gallery_window"
+        const val KEY_WINDOW_BG = "window_background"
     }
 }
 

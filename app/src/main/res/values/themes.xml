@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 상태바 투명은 코드(Edge-to-Edge)에서 처리하므로 테마는 최소 유지 -->
-    <style name="Theme.NP_Gallery" parent="Theme.Material3.DayNight.NoActionBar" />
+    <!-- 창 배경(= Android 12+ 시스템 시작 화면 배경)을 기본 팔레트(포레스트 세이지) 배경색으로 맞춰
+         시작 시 시스템 색 → 앱 색으로 번쩍이는 현상을 줄인다. 다른 팔레트는 MainActivity가 저장된 색으로 덮어쓴다. -->
+    <style name="Theme.NP_Gallery" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">#FFF9FAEF</item>
+    </style>
 </resources>
