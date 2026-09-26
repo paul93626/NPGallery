@@ -4,6 +4,7 @@ import android.net.Uri
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -56,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,6 +84,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.np.gallery.R
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -90,16 +93,16 @@ import java.util.Locale
  */
 @OptIn(UnstableApi::class)
 enum class VideoFitMode(
-    val title: String,
-    val description: String,
+    @StringRes val titleRes: Int,
+    @StringRes val descriptionRes: Int,
     val resizeMode: Int,
     val icon: ImageVector
 ) {
-    FIT("화면 맞춤", "원본 비율 유지, 화면 안에 맞춤", AspectRatioFrameLayout.RESIZE_MODE_FIT, Icons.Filled.FitScreen),
-    FIT_WIDTH("가로 맞춤", "가로 너비에 맞춤", AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH, Icons.Filled.SwapHoriz),
-    FIT_HEIGHT("세로 맞춤", "세로 높이에 맞춤", AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT, Icons.Filled.SwapVert),
-    CROP("화면 채우기 (확대)", "여백 없이 화면을 꽉 채움", AspectRatioFrameLayout.RESIZE_MODE_ZOOM, Icons.Filled.CropFree),
-    STRETCH("화면 늘림", "화면 크기에 맞춰 늘림", AspectRatioFrameLayout.RESIZE_MODE_FILL, Icons.Filled.AspectRatio)
+    FIT(R.string.viewer_fit_fit, R.string.viewer_fit_fit_desc, AspectRatioFrameLayout.RESIZE_MODE_FIT, Icons.Filled.FitScreen),
+    FIT_WIDTH(R.string.viewer_fit_width, R.string.viewer_fit_width_desc, AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH, Icons.Filled.SwapHoriz),
+    FIT_HEIGHT(R.string.viewer_fit_height, R.string.viewer_fit_height_desc, AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT, Icons.Filled.SwapVert),
+    CROP(R.string.viewer_fit_crop, R.string.viewer_fit_crop_desc, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, Icons.Filled.CropFree),
+    STRETCH(R.string.viewer_fit_stretch, R.string.viewer_fit_stretch_desc, AspectRatioFrameLayout.RESIZE_MODE_FILL, Icons.Filled.AspectRatio)
 }
 
 /**
@@ -370,7 +373,7 @@ fun VideoPlayer(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "${String.format(Locale.getDefault(), "%.1f", scale)}x (탭하여 초기화)",
+                        text = stringResource(R.string.viewer_zoom_reset_hint, String.format(Locale.getDefault(), "%.1f", scale)),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -404,7 +407,7 @@ fun VideoPlayer(
                         modifier = Modifier.size(28.dp)
                     )
                     Text(
-                        text = "10초",
+                        text = stringResource(R.string.viewer_video_seek_seconds),
                         color = Color.White,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
@@ -439,7 +442,7 @@ fun VideoPlayer(
                         modifier = Modifier.size(28.dp)
                     )
                     Text(
-                        text = "10초",
+                        text = stringResource(R.string.viewer_video_seek_seconds),
                         color = Color.White,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
@@ -480,7 +483,7 @@ fun VideoPlayer(
                     ) {
                         Icon(
                             Icons.Filled.FastRewind,
-                            contentDescription = "10초 뒤로",
+                            contentDescription = stringResource(R.string.viewer_video_rewind_10),
                             tint = Color.White,
                             modifier = Modifier.size(28.dp)
                         )
@@ -504,7 +507,7 @@ fun VideoPlayer(
                     ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (isPlaying) "일시정지" else "재생",
+                            contentDescription = if (isPlaying) stringResource(R.string.viewer_video_pause) else stringResource(R.string.viewer_video_play),
                             tint = Color.White,
                             modifier = Modifier.size(44.dp)
                         )
@@ -525,7 +528,7 @@ fun VideoPlayer(
                     ) {
                         Icon(
                             Icons.Filled.FastForward,
-                            contentDescription = "10초 앞으로",
+                            contentDescription = stringResource(R.string.viewer_video_forward_10),
                             tint = Color.White,
                             modifier = Modifier.size(28.dp)
                         )
@@ -599,7 +602,7 @@ fun VideoPlayer(
                             ) {
                                 Icon(
                                     imageVector = if (isLooping) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                                    contentDescription = "반복 재생",
+                                    contentDescription = stringResource(R.string.viewer_video_repeat),
                                     tint = if (isLooping) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.7f),
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -615,7 +618,7 @@ fun VideoPlayer(
                             ) {
                                 Icon(
                                     imageVector = if (isMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                                    contentDescription = "음소거 토글",
+                                    contentDescription = stringResource(R.string.viewer_video_mute_toggle),
                                     tint = if (isMuted) MaterialTheme.colorScheme.error else Color.White,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -634,10 +637,10 @@ fun VideoPlayer(
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(fitMode.icon, contentDescription = "화면 맞춤", modifier = Modifier.size(13.dp))
+                                        Icon(fitMode.icon, contentDescription = stringResource(R.string.viewer_fit_fit), modifier = Modifier.size(13.dp))
                                         Spacer(Modifier.width(3.dp))
                                         Text(
-                                            text = fitMode.title,
+                                            text = stringResource(fitMode.titleRes),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -654,7 +657,7 @@ fun VideoPlayer(
                                             text = {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Text(
-                                                        mode.title,
+                                                        stringResource(mode.titleRes),
                                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                                     )
                                                     if (isSelected) {

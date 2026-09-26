@@ -4,6 +4,7 @@ import android.app.WallpaperManager
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -66,6 +67,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -74,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.np.gallery.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -93,11 +96,11 @@ import coil.request.repeatCount
 /**
  * 바탕화면 적용 대상
  */
-enum class WallpaperTarget(val label: String, val flag: Int, val description: String) {
-    LOCK_SCREEN("잠금 화면", WallpaperManager.FLAG_LOCK, "잠금 화면에만 적용"),
-    HOME_SCREEN("홈 화면", WallpaperManager.FLAG_SYSTEM, "홈 화면에만 적용"),
-    BOTH("홈 및 잠금", WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK, "모든 화면에 적용"),
-    GALLERY_APP("갤러리 앱 배경", -1, "갤러리 앱 메인 배경으로 적용")
+enum class WallpaperTarget(@StringRes val labelRes: Int, val flag: Int, @StringRes val descriptionRes: Int) {
+    LOCK_SCREEN(R.string.viewer_wallpaper_target_lock, WallpaperManager.FLAG_LOCK, R.string.viewer_wallpaper_target_lock_desc),
+    HOME_SCREEN(R.string.viewer_wallpaper_target_home, WallpaperManager.FLAG_SYSTEM, R.string.viewer_wallpaper_target_home_desc),
+    BOTH(R.string.viewer_wallpaper_target_both, WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK, R.string.viewer_wallpaper_target_both_desc),
+    GALLERY_APP(R.string.viewer_wallpaper_target_app, -1, R.string.viewer_wallpaper_target_app_desc)
 }
 
 /**
@@ -132,8 +135,11 @@ fun WallpaperPreviewDialog(
     val currentTimeStr = remember {
         SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
     }
-    val currentDateStr = remember {
-        SimpleDateFormat("M월 d일 EEEE", Locale.KOREAN).format(Date())
+    // 날짜 패턴과 요일 표기 로캘을 같은 리소스 세트에서 가져와, 한국어 리소스에서는 기존 출력("M월 d일 EEEE", 한국어 요일)을 그대로 유지
+    val datePattern = stringResource(R.string.viewer_wallpaper_date_pattern)
+    val dateLocaleTag = stringResource(R.string.viewer_wallpaper_date_locale)
+    val currentDateStr = remember(datePattern, dateLocaleTag) {
+        SimpleDateFormat(datePattern, Locale.forLanguageTag(dateLocaleTag)).format(Date())
     }
 
     Dialog(
@@ -183,12 +189,12 @@ fun WallpaperPreviewDialog(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "바탕화면 설정",
+                                text = stringResource(R.string.viewer_wallpaper_title),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "적용 전 화면 구성을 미리 확인하세요",
+                                text = stringResource(R.string.viewer_wallpaper_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -201,7 +207,7 @@ fun WallpaperPreviewDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "닫기",
+                            contentDescription = stringResource(R.string.close),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -221,7 +227,7 @@ fun WallpaperPreviewDialog(
                             onClick = { selectedTarget = target },
                             label = {
                                 Text(
-                                    text = target.label,
+                                    text = stringResource(target.labelRes),
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                     )
@@ -254,7 +260,7 @@ fun WallpaperPreviewDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "💡 핀치 줌 및 드래그로 원하는 구도 조절",
+                        text = stringResource(R.string.viewer_wallpaper_zoom_hint),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -274,13 +280,13 @@ fun WallpaperPreviewDialog(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.RestartAlt,
-                                    contentDescription = "초기화",
+                                    contentDescription = stringResource(R.string.viewer_reset),
                                     modifier = Modifier.size(12.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.width(3.dp))
                                 Text(
-                                    text = "초기화",
+                                    text = stringResource(R.string.viewer_reset),
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -317,7 +323,7 @@ fun WallpaperPreviewDialog(
                         // 실제 배경 이미지 (Pinch Zoom & Pan Gestures)
                         AsyncImage(
                             model = previewImageRequest,
-                            contentDescription = "배경화면 미리보기",
+                            contentDescription = stringResource(R.string.viewer_wallpaper_preview_cd),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -362,13 +368,13 @@ fun WallpaperPreviewDialog(
                             ) {
                                 Icon(
                                     Icons.Default.RestartAlt,
-                                    contentDescription = "위치 초기화",
+                                    contentDescription = stringResource(R.string.viewer_wallpaper_reset_position),
                                     tint = Color.White,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(3.dp))
                                 Text(
-                                    text = "초기화",
+                                    text = stringResource(R.string.viewer_reset),
                                     color = Color.White,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium
@@ -471,7 +477,7 @@ fun WallpaperPreviewDialog(
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Text(
-                                            text = "화면을 밀어서 잠금 해제",
+                                            text = stringResource(R.string.viewer_wallpaper_swipe_unlock),
                                             color = Color.White.copy(alpha = 0.7f),
                                             fontSize = 11.sp,
                                             modifier = Modifier.padding(bottom = 16.dp)
@@ -508,7 +514,7 @@ fun WallpaperPreviewDialog(
                                         ) {
                                             Icon(Icons.Default.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Google 검색", color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
+                                            Text(stringResource(R.string.viewer_wallpaper_google_search), color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
                                         }
                                     }
 
@@ -525,10 +531,10 @@ fun WallpaperPreviewDialog(
                                                 .padding(horizontal = 12.dp),
                                             horizontalArrangement = Arrangement.SpaceEvenly
                                         ) {
-                                            HomeDockIcon(Icons.Default.Call, "전화", Color(0xFF4CAF50))
-                                            HomeDockIcon(Icons.Default.Message, "메시지", Color(0xFF2196F3))
-                                            HomeDockIcon(Icons.Default.Photo, "갤러리", Color(0xFFFF9800))
-                                            HomeDockIcon(Icons.Default.CameraAlt, "카메라", Color(0xFFE91E63))
+                                            HomeDockIcon(Icons.Default.Call, stringResource(R.string.viewer_wallpaper_dock_phone), Color(0xFF4CAF50))
+                                            HomeDockIcon(Icons.Default.Message, stringResource(R.string.viewer_wallpaper_dock_messages), Color(0xFF2196F3))
+                                            HomeDockIcon(Icons.Default.Photo, stringResource(R.string.viewer_wallpaper_dock_gallery), Color(0xFFFF9800))
+                                            HomeDockIcon(Icons.Default.CameraAlt, stringResource(R.string.viewer_wallpaper_dock_camera), Color(0xFFE91E63))
                                         }
                                     }
                                 }
@@ -550,7 +556,7 @@ fun WallpaperPreviewDialog(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Text("갤러리", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                            Text(stringResource(R.string.viewer_wallpaper_dock_gallery), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 Icon(Icons.Default.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
                                                 Icon(Icons.Default.Wallpaper, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
@@ -583,7 +589,7 @@ fun WallpaperPreviewDialog(
                                     }
 
                                     Text(
-                                        text = "갤러리 메인 화면 뒷배경 시뮬레이션",
+                                        text = stringResource(R.string.viewer_wallpaper_gallery_sim),
                                         color = Color.White.copy(alpha = 0.7f),
                                         fontSize = 10.sp,
                                         modifier = Modifier
@@ -611,7 +617,7 @@ fun WallpaperPreviewDialog(
                         shape = RoundedCornerShape(12.dp),
                         enabled = !isApplying
                     ) {
-                        Text("취소")
+                        Text(stringResource(R.string.cancel))
                     }
 
                     Button(
@@ -622,7 +628,7 @@ fun WallpaperPreviewDialog(
                                 onSetAppBackground?.invoke(imageUri, scale, normX, normY)
                                 Toast.makeText(
                                     context,
-                                    "갤러리 앱 배경화면으로 설정되었습니다.",
+                                    context.getString(R.string.viewer_wallpaper_app_set),
                                     Toast.LENGTH_SHORT
                                 ).show()
                                 onDismiss()
@@ -652,14 +658,14 @@ fun WallpaperPreviewDialog(
                                 if (success) {
                                     Toast.makeText(
                                         context,
-                                        "${selectedTarget.label} 배경화면으로 설정되었습니다.",
+                                        context.getString(R.string.viewer_wallpaper_set_for, context.getString(selectedTarget.labelRes)),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                     onDismiss()
                                 } else {
                                     Toast.makeText(
                                         context,
-                                        "배경화면 설정에 실패했습니다.",
+                                        context.getString(R.string.viewer_wallpaper_failed),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
@@ -681,7 +687,7 @@ fun WallpaperPreviewDialog(
                                 strokeWidth = 2.dp
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("적용 중...")
+                            Text(stringResource(R.string.viewer_wallpaper_applying))
                         } else {
                             Icon(
                                 Icons.Default.Wallpaper,
@@ -690,7 +696,7 @@ fun WallpaperPreviewDialog(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                if (selectedTarget == WallpaperTarget.GALLERY_APP) "갤러리 배경으로 설정" else "배경화면으로 설정",
+                                if (selectedTarget == WallpaperTarget.GALLERY_APP) stringResource(R.string.viewer_wallpaper_apply_app) else stringResource(R.string.set_as_wallpaper),
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -768,7 +774,7 @@ private fun SimulatedAlbumCard(title: String, count: Int, modifier: Modifier = M
             verticalArrangement = Arrangement.Bottom
         ) {
             Text(title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text("${count}개", color = Color.White.copy(alpha = 0.7f), fontSize = 9.sp)
+            Text(stringResource(R.string.viewer_wallpaper_album_count, count), color = Color.White.copy(alpha = 0.7f), fontSize = 9.sp)
         }
     }
 }

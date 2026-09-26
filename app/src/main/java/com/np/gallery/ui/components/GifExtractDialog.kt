@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,6 +69,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.repeatCount
+import com.np.gallery.R
 import com.np.gallery.model.GifResult
 import com.np.gallery.util.gif.VideoToGifConverter
 import kotlinx.coroutines.Dispatchers
@@ -215,12 +217,12 @@ fun GifExtractDialog(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "GIF 움짤 만들기",
+                                text = stringResource(R.string.viewer_gif_title),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "원하는 구간을 선택하여 고화질 GIF로 추출합니다",
+                                text = stringResource(R.string.viewer_gif_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -232,7 +234,7 @@ fun GifExtractDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "닫기",
+                            contentDescription = stringResource(R.string.close),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -268,14 +270,14 @@ fun GifExtractDialog(
                             }
                             AsyncImage(
                                 model = gifRequest,
-                                contentDescription = "생성된 GIF",
+                                contentDescription = stringResource(R.string.viewer_gif_generated_cd),
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else if (previewBitmap != null) {
                             Image(
                                 bitmap = previewBitmap!!.asImageBitmap(),
-                                contentDescription = "시작 프레임",
+                                contentDescription = stringResource(R.string.viewer_gif_start_frame_cd),
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -296,7 +298,7 @@ fun GifExtractDialog(
                                     .padding(8.dp)
                             ) {
                                 Text(
-                                    text = "구간: ${formatMs(startMs)} ~ ${formatMs(minOf(videoInfo.durationMs, startMs + durationSec * 1000L))}",
+                                    text = stringResource(R.string.viewer_gif_range, formatMs(startMs), formatMs(minOf(videoInfo.durationMs, startMs + durationSec * 1000L))),
                                     color = Color.White,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium,
@@ -315,7 +317,7 @@ fun GifExtractDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "시작 시점",
+                                    text = stringResource(R.string.viewer_gif_start_point),
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -338,7 +340,7 @@ fun GifExtractDialog(
                         // 3. 움짤 길이 (1초, 2초, 3초, 5초)
                         Column {
                             Text(
-                                text = "움짤 길이",
+                                text = stringResource(R.string.viewer_gif_length),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -357,7 +359,7 @@ fun GifExtractDialog(
                                                 startMs = maxOf(0L, videoInfo.durationMs - sec * 1000L)
                                             }
                                         },
-                                        label = { Text("${sec}초", fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
+                                        label = { Text(stringResource(R.string.viewer_gif_seconds, sec), fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
                                         enabled = !isConverting && isLoaded && videoInfo.durationMs > 0L,
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -372,7 +374,7 @@ fun GifExtractDialog(
                         // 4. 재생 속도 (0.8x, 1.0x, 1.5x, 2.0x)
                         Column {
                             Text(
-                                text = "재생 배속",
+                                text = stringResource(R.string.viewer_gif_speed),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -388,7 +390,7 @@ fun GifExtractDialog(
                                         onClick = { speedMultiplier = spd },
                                         label = {
                                             Text(
-                                                if (spd == 1.0f) "1.0x (표준)" else "${spd}x",
+                                                if (spd == 1.0f) stringResource(R.string.viewer_gif_speed_normal) else "${spd}x",
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                                 fontSize = 11.sp
                                             )
@@ -411,7 +413,7 @@ fun GifExtractDialog(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "프레임 수 (FPS)",
+                                    text = stringResource(R.string.viewer_gif_fps),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -431,7 +433,7 @@ fun GifExtractDialog(
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "해상도 (너비)",
+                                    text = stringResource(R.string.viewer_gif_resolution),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -471,12 +473,12 @@ fun GifExtractDialog(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "GIF 움짤 저장 완료!",
+                                        text = stringResource(R.string.viewer_gif_saved_title),
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "Pictures/GIF 폴더에 저장되어 갤러리에서 즉시 확인할 수 있습니다.",
+                                        text = stringResource(R.string.viewer_gif_saved_desc),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -506,7 +508,7 @@ fun GifExtractDialog(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "GIF 프레임 변환 중... ($currentFrame / $totalFrames, ${(progress * 100).toInt()}%)",
+                            text = stringResource(R.string.viewer_gif_converting, currentFrame, totalFrames, (progress * 100).toInt()),
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -522,7 +524,7 @@ fun GifExtractDialog(
                         ) {
                             Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("변환 취소")
+                            Text(stringResource(R.string.viewer_gif_cancel_conversion))
                         }
                     }
                 } else if (generatedGifUri != null) {
@@ -538,9 +540,9 @@ fun GifExtractDialog(
                                         putExtra(Intent.EXTRA_STREAM, generatedGifUri)
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
-                                    context.startActivity(Intent.createChooser(shareIntent, "GIF 움짤 공유"))
+                                    context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.viewer_gif_share_chooser)))
                                 } catch (e: Exception) {
-                                    Toast.makeText(context, "공유 실패: ${e.message}", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.viewer_share_failed, e.message), Toast.LENGTH_SHORT).show()
                                 }
                             },
                             modifier = Modifier
@@ -550,7 +552,7 @@ fun GifExtractDialog(
                         ) {
                             Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("공유하기")
+                            Text(stringResource(R.string.viewer_gif_share))
                         }
 
                         Button(
@@ -560,7 +562,7 @@ fun GifExtractDialog(
                                 .height(46.dp),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("완료")
+                            Text(stringResource(R.string.viewer_gif_done))
                         }
                     }
                 } else {
@@ -575,7 +577,7 @@ fun GifExtractDialog(
                                 .height(46.dp),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("취소")
+                            Text(stringResource(R.string.cancel))
                         }
 
                         Button(
@@ -614,14 +616,14 @@ fun GifExtractDialog(
                                                 previewBitmap = null
 
                                                 generatedGifUri = result.uri
-                                                Toast.makeText(context, "GIF 움짤이 저장되었습니다!", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, context.getString(R.string.viewer_gif_saved_toast), Toast.LENGTH_SHORT).show()
                                                 onGifCreated?.invoke(result.uri)
                                             }
                                             is GifResult.Failure -> {
                                                 Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
                                             }
                                             is GifResult.Cancelled -> {
-                                                Toast.makeText(context, "GIF 생성이 취소되었습니다.", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, context.getString(R.string.viewer_gif_cancelled), Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     } finally {
@@ -641,7 +643,7 @@ fun GifExtractDialog(
                         ) {
                             Icon(Icons.Default.Movie, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("GIF 움짤 추출")
+                            Text(stringResource(R.string.viewer_gif_extract))
                         }
                     }
                 }

@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 화면 맞춤 모드 (사진/동영상 공용) -->
+    <string name="viewer_fit_fit">화면 맞춤</string>
+    <string name="viewer_fit_fit_desc">원본 비율 유지, 화면 안에 맞춤</string>
+    <string name="viewer_fit_width">가로 맞춤</string>
+    <string name="viewer_fit_width_desc">가로 너비에 맞춤</string>
+    <string name="viewer_fit_height">세로 맞춤</string>
+    <string name="viewer_fit_height_desc">세로 높이에 맞춤</string>
+    <string name="viewer_fit_crop">화면 채우기 (확대)</string>
+    <string name="viewer_fit_crop_desc">여백 없이 화면을 꽉 채움</string>
+    <string name="viewer_fit_stretch">화면 늘림</string>
+    <string name="viewer_fit_stretch_desc">화면 크기에 맞춰 늘림</string>
+    <string name="viewer_fit_original">원본 크기 (1:1)</string>
+    <string name="viewer_fit_original_desc" formatted="false">이미지 원본 100% 픽셀 크기</string>
+
+    <!-- 뷰어 화면 -->
+    <string name="viewer_no_media">미디어가 없습니다</string>
+    <string name="viewer_slideshow_finished">슬라이드쇼 완료</string>
+    <string name="viewer_slideshow_playing">슬라이드쇼 재생 중 (%1$d초)</string>
+    <string name="viewer_stop">중지</string>
+    <string name="viewer_back">뒤로가기</string>
+    <string name="viewer_more">더보기</string>
+    <string name="viewer_menu_fit">화면 맞춤...</string>
+    <string name="viewer_slideshow_stop">슬라이드쇼 중지</string>
+    <string name="viewer_slideshow_start">슬라이드쇼 시작</string>
+    <string name="viewer_menu_exif">상세정보 (Exif)</string>
+    <string name="viewer_menu_set_app_background">갤러리 앱 배경으로 설정</string>
+    <string name="viewer_app_background_set">현재 사진이 갤러리 앱 배경화면으로 설정되었습니다.</string>
+    <string name="viewer_menu_make_gif">GIF 움짤 만들기...</string>
+    <string name="viewer_menu_set_folder_cover">이 폴더의 대표 커버로 설정</string>
+    <string name="viewer_folder_cover_set">\'%1$s\' 폴더의 대표 썸네일로 설정되었습니다.</string>
+    <string name="viewer_favorite_external">외부 미디어는 즐겨찾기에 추가할 수 없습니다.</string>
+    <string name="viewer_favorite">즐겨찾기</string>
+    <string name="viewer_rotate_90">90도 회전</string>
+    <string name="viewer_share_failed">공유 실패: %1$s</string>
+    <string name="viewer_edit_chooser">사진 편집</string>
+    <string name="viewer_edit_no_app">편집 가능한 앱을 찾을 수 없습니다</string>
+    <string name="viewer_edit">편집</string>
+    <string name="viewer_set_wallpaper">배경화면 설정</string>
+    <string name="viewer_gif_extract">GIF 움짤 추출</string>
+    <string name="viewer_delete_title_trash">휴지통으로 이동</string>
+    <string name="viewer_delete_title_permanent">영구 삭제 확인</string>
+    <string name="viewer_delete_message_trash">\'%1$s\' 미디어를 휴지통으로 이동하시겠습니까?\n(%2$d일 동안 보관 후 자동으로 영구 삭제됩니다.)</string>
+    <string name="viewer_delete_message_permanent">\'%1$s\' 미디어를 영구적으로 삭제하시겠습니까?\n이 작업은 되돌릴 수 없으며 기기에서 완전히 삭제됩니다.</string>
+    <string name="viewer_moved_to_trash">휴지통으로 이동되었습니다.</string>
+    <string name="viewer_deleted_permanently">영구 삭제되었습니다.</string>
+    <string name="viewer_delete_external">외부 앱의 미디어는 삭제할 수 없습니다.</string>
+    <string name="viewer_delete_permanent">영구 삭제</string>
+    <string name="viewer_zoom_reset_hint">%1$sx (탭하여 초기화)</string>
+
+    <!-- 동영상 플레이어 -->
+    <string name="viewer_video_seek_seconds">10초</string>
+    <string name="viewer_video_rewind_10">10초 뒤로</string>
+    <string name="viewer_video_forward_10">10초 앞으로</string>
+    <string name="viewer_video_pause">일시정지</string>
+    <string name="viewer_video_play">재생</string>
+    <string name="viewer_video_repeat">반복 재생</string>
+    <string name="viewer_video_mute_toggle">음소거 토글</string>
+
+    <!-- 바탕화면 미리보기 -->
+    <string name="viewer_wallpaper_target_lock">잠금 화면</string>
+    <string name="viewer_wallpaper_target_lock_desc">잠금 화면에만 적용</string>
+    <string name="viewer_wallpaper_target_home">홈 화면</string>
+    <string name="viewer_wallpaper_target_home_desc">홈 화면에만 적용</string>
+    <string name="viewer_wallpaper_target_both">홈 및 잠금</string>
+    <string name="viewer_wallpaper_target_both_desc">모든 화면에 적용</string>
+    <string name="viewer_wallpaper_target_app">갤러리 앱 배경</string>
+    <string name="viewer_wallpaper_target_app_desc">갤러리 앱 메인 배경으로 적용</string>
+    <!-- SimpleDateFormat 패턴과 요일 표기 로캘 (잠금 화면 미리보기 날짜) -->
+    <string name="viewer_wallpaper_date_pattern">M월 d일 EEEE</string>
+    <string name="viewer_wallpaper_date_locale">ko</string>
+    <string name="viewer_wallpaper_title">바탕화면 설정</string>
+    <string name="viewer_wallpaper_subtitle">적용 전 화면 구성을 미리 확인하세요</string>
+    <string name="viewer_wallpaper_zoom_hint">💡 핀치 줌 및 드래그로 원하는 구도 조절</string>
+    <string name="viewer_reset">초기화</string>
+    <string name="viewer_wallpaper_preview_cd">배경화면 미리보기</string>
+    <string name="viewer_wallpaper_reset_position">위치 초기화</string>
+    <string name="viewer_wallpaper_swipe_unlock">화면을 밀어서 잠금 해제</string>
+    <string name="viewer_wallpaper_google_search">Google 검색</string>
+    <string name="viewer_wallpaper_dock_phone">전화</string>
+    <string name="viewer_wallpaper_dock_messages">메시지</string>
+    <string name="viewer_wallpaper_dock_gallery">갤러리</string>
+    <string name="viewer_wallpaper_dock_camera">카메라</string>
+    <string name="viewer_wallpaper_gallery_sim">갤러리 메인 화면 뒷배경 시뮬레이션</string>
+    <string name="viewer_wallpaper_app_set">갤러리 앱 배경화면으로 설정되었습니다.</string>
+    <string name="viewer_wallpaper_set_for">%1$s 배경화면으로 설정되었습니다.</string>
+    <string name="viewer_wallpaper_failed">배경화면 설정에 실패했습니다.</string>
+    <string name="viewer_wallpaper_applying">적용 중...</string>
+    <string name="viewer_wallpaper_apply_app">갤러리 배경으로 설정</string>
+    <string name="viewer_wallpaper_album_count">%1$d개</string>
+
+    <!-- GIF 움짤 추출 -->
+    <string name="viewer_gif_title">GIF 움짤 만들기</string>
+    <string name="viewer_gif_subtitle">원하는 구간을 선택하여 고화질 GIF로 추출합니다</string>
+    <string name="viewer_gif_generated_cd">생성된 GIF</string>
+    <string name="viewer_gif_start_frame_cd">시작 프레임</string>
+    <string name="viewer_gif_range">구간: %1$s ~ %2$s</string>
+    <string name="viewer_gif_start_point">시작 시점</string>
+    <string name="viewer_gif_length">움짤 길이</string>
+    <string name="viewer_gif_seconds">%1$d초</string>
+    <string name="viewer_gif_speed">재생 배속</string>
+    <string name="viewer_gif_speed_normal">1.0x (표준)</string>
+    <string name="viewer_gif_fps">프레임 수 (FPS)</string>
+    <string name="viewer_gif_resolution">해상도 (너비)</string>
+    <string name="viewer_gif_saved_title">GIF 움짤 저장 완료!</string>
+    <string name="viewer_gif_saved_desc">Pictures/GIF 폴더에 저장되어 갤러리에서 즉시 확인할 수 있습니다.</string>
+    <string name="viewer_gif_converting">GIF 프레임 변환 중... (%1$d / %2$d, %3$d%%)</string>
+    <string name="viewer_gif_cancel_conversion">변환 취소</string>
+    <string name="viewer_gif_share_chooser">GIF 움짤 공유</string>
+    <string name="viewer_gif_share">공유하기</string>
+    <string name="viewer_gif_done">완료</string>
+    <string name="viewer_gif_saved_toast">GIF 움짤이 저장되었습니다!</string>
+    <string name="viewer_gif_cancelled">GIF 생성이 취소되었습니다.</string>
+
+    <!-- GIF 변환 오류 (VideoToGifConverter) -->
+    <string name="viewer_gif_error_invalid_duration">유효하지 않은 영상 길이입니다.</string>
+    <string name="viewer_gif_error_invalid_options">유효하지 않은 옵션입니다.</string>
+    <string name="viewer_gif_error_encoder_init">GIF 인코더 초기화에 실패했습니다.</string>
+    <string name="viewer_gif_error_frame_encode">프레임(%1$d) 인코딩에 실패했습니다.</string>
+    <string name="viewer_gif_error_no_frames">유효한 비디오 프레임을 추출하지 못했습니다.</string>
+    <string name="viewer_gif_error_encoder_finish">GIF 인코더 마무리에 실패했습니다.</string>
+    <string name="viewer_gif_error_file_create">GIF 파일 생성에 실패했습니다.</string>
+    <string name="viewer_gif_error_out_of_memory">메모리가 부족합니다. 해상도 또는 길이를 줄여주세요.</string>
+    <string name="viewer_gif_error_conversion">GIF 변환 중 오류 발생: %1$s</string>
+    <string name="viewer_gif_error_unknown">알 수 없는 오류</string>
+    <string name="viewer_gif_error_temp_empty">생성된 임시 GIF 파일이 비어있거나 존재하지 않습니다.</string>
+    <string name="viewer_gif_error_mediastore_insert">MediaStore 행 생성에 실패했습니다.</string>
+    <string name="viewer_gif_error_mediastore_stream">MediaStore 출력 스트림 열기에 실패했습니다.</string>
+    <string name="viewer_gif_error_copy_mismatch">파일 복사 오류: 원본 크기(%1$d)와 복사된 크기(%2$d) 불일치</string>
+    <string name="viewer_gif_error_mediastore_pending">MediaStore IS_PENDING=0 갱신에 실패했습니다.</string>
+    <string name="viewer_gif_error_save">GIF 저장 실패: %1$s</string>
+
+    <!-- 상세 정보 (Exif) -->
+    <string name="viewer_exif_title">상세 정보 (Exif)</string>
+    <string name="viewer_exif_basic">기본 정보</string>
+    <string name="viewer_exif_file_name">파일명</string>
+    <string name="viewer_exif_path">경로</string>
+    <string name="viewer_exif_date_taken">촬영 일자</string>
+    <string name="viewer_exif_resolution">해상도</string>
+    <string name="viewer_exif_file_size">파일 크기</string>
+    <string name="viewer_exif_file_type">파일 형식</string>
+    <string name="viewer_exif_camera_section">카메라 &amp; 촬영 메타데이터</string>
+    <string name="viewer_exif_device">기종</string>
+    <string name="viewer_exif_aperture">조리개</string>
+    <string name="viewer_exif_shutter">셔터 스피드</string>
+    <string name="viewer_exif_iso">ISO 감도</string>
+    <string name="viewer_exif_focal">초점 거리</string>
+
+    <!-- 슬라이드쇼 설정 -->
+    <string name="viewer_slideshow_interval_1">1초 (매우 빠름)</string>
+    <string name="viewer_slideshow_interval_2">2초 (빠름)</string>
+    <string name="viewer_slideshow_interval_3">3초 (보통)</string>
+    <string name="viewer_slideshow_interval_5">5초 (여유로움)</string>
+    <string name="viewer_slideshow_interval_10">10초 (천천히)</string>
+    <string name="viewer_slideshow_settings">슬라이드쇼 설정</string>
+    <string name="viewer_slideshow_interval">화면 전환 간격</string>
+    <string name="viewer_slideshow_repeat">끝까지 도달하면 처음부터 반복</string>
+    <string name="viewer_slideshow_start_button">시작</string>
+</resources>

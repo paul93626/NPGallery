@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fit modes (shared by photos and videos) -->
+    <string name="viewer_fit_fit">Fit to screen</string>
+    <string name="viewer_fit_fit_desc">Keep aspect ratio, fit inside the screen</string>
+    <string name="viewer_fit_width">Fit width</string>
+    <string name="viewer_fit_width_desc">Fit to the screen width</string>
+    <string name="viewer_fit_height">Fit height</string>
+    <string name="viewer_fit_height_desc">Fit to the screen height</string>
+    <string name="viewer_fit_crop">Fill screen (zoom)</string>
+    <string name="viewer_fit_crop_desc">Fill the screen with no borders</string>
+    <string name="viewer_fit_stretch">Stretch</string>
+    <string name="viewer_fit_stretch_desc">Stretch to the screen size</string>
+    <string name="viewer_fit_original">Original size (1:1)</string>
+    <string name="viewer_fit_original_desc" formatted="false">Image at 100% pixel size</string>
+
+    <!-- Viewer screen -->
+    <string name="viewer_no_media">No media</string>
+    <string name="viewer_slideshow_finished">Slideshow finished</string>
+    <string name="viewer_slideshow_playing">Slideshow playing (%1$ds)</string>
+    <string name="viewer_stop">Stop</string>
+    <string name="viewer_back">Back</string>
+    <string name="viewer_more">More options</string>
+    <string name="viewer_menu_fit">Fit to screen…</string>
+    <string name="viewer_slideshow_stop">Stop slideshow</string>
+    <string name="viewer_slideshow_start">Start slideshow</string>
+    <string name="viewer_menu_exif">Details (Exif)</string>
+    <string name="viewer_menu_set_app_background">Set as gallery background</string>
+    <string name="viewer_app_background_set">This photo is now the gallery background.</string>
+    <string name="viewer_menu_make_gif">Create GIF…</string>
+    <string name="viewer_menu_set_folder_cover">Set as folder cover</string>
+    <string name="viewer_folder_cover_set">Set as the cover of the \'%1$s\' folder.</string>
+    <string name="viewer_favorite_external">External media can\'t be added to favorites.</string>
+    <string name="viewer_favorite">Favorite</string>
+    <string name="viewer_rotate_90">Rotate 90°</string>
+    <string name="viewer_share_failed">Share failed: %1$s</string>
+    <string name="viewer_edit_chooser">Edit photo</string>
+    <string name="viewer_edit_no_app">No app found for editing</string>
+    <string name="viewer_edit">Edit</string>
+    <string name="viewer_set_wallpaper">Set wallpaper</string>
+    <string name="viewer_gif_extract">Extract GIF</string>
+    <string name="viewer_delete_title_trash">Move to trash</string>
+    <string name="viewer_delete_title_permanent">Delete permanently?</string>
+    <string name="viewer_delete_message_trash">Move \'%1$s\' to the trash?\n(It will be kept for %2$d days, then deleted permanently.)</string>
+    <string name="viewer_delete_message_permanent">Permanently delete \'%1$s\'?\nThis can\'t be undone and removes it from the device completely.</string>
+    <string name="viewer_moved_to_trash">Moved to trash.</string>
+    <string name="viewer_deleted_permanently">Deleted permanently.</string>
+    <string name="viewer_delete_external">Media from other apps can\'t be deleted.</string>
+    <string name="viewer_delete_permanent">Delete permanently</string>
+    <string name="viewer_zoom_reset_hint">%1$sx (tap to reset)</string>
+
+    <!-- Video player -->
+    <string name="viewer_video_seek_seconds">10s</string>
+    <string name="viewer_video_rewind_10">Back 10 seconds</string>
+    <string name="viewer_video_forward_10">Forward 10 seconds</string>
+    <string name="viewer_video_pause">Pause</string>
+    <string name="viewer_video_play">Play</string>
+    <string name="viewer_video_repeat">Repeat</string>
+    <string name="viewer_video_mute_toggle">Toggle mute</string>
+
+    <!-- Wallpaper preview -->
+    <string name="viewer_wallpaper_target_lock">Lock screen</string>
+    <string name="viewer_wallpaper_target_lock_desc">Apply to the lock screen only</string>
+    <string name="viewer_wallpaper_target_home">Home screen</string>
+    <string name="viewer_wallpaper_target_home_desc">Apply to the home screen only</string>
+    <string name="viewer_wallpaper_target_both">Home &amp; lock</string>
+    <string name="viewer_wallpaper_target_both_desc">Apply to all screens</string>
+    <string name="viewer_wallpaper_target_app">Gallery background</string>
+    <string name="viewer_wallpaper_target_app_desc">Apply as the gallery\'s main background</string>
+    <!-- SimpleDateFormat pattern and day-name locale (lock screen preview date) -->
+    <string name="viewer_wallpaper_date_pattern">EEEE, MMMM d</string>
+    <string name="viewer_wallpaper_date_locale">en</string>
+    <string name="viewer_wallpaper_title">Wallpaper</string>
+    <string name="viewer_wallpaper_subtitle">Preview the layout before applying</string>
+    <string name="viewer_wallpaper_zoom_hint">💡 Pinch to zoom and drag to adjust the framing</string>
+    <string name="viewer_reset">Reset</string>
+    <string name="viewer_wallpaper_preview_cd">Wallpaper preview</string>
+    <string name="viewer_wallpaper_reset_position">Reset position</string>
+    <string name="viewer_wallpaper_swipe_unlock">Swipe to unlock</string>
+    <string name="viewer_wallpaper_google_search">Google Search</string>
+    <string name="viewer_wallpaper_dock_phone">Phone</string>
+    <string name="viewer_wallpaper_dock_messages">Messages</string>
+    <string name="viewer_wallpaper_dock_gallery">Gallery</string>
+    <string name="viewer_wallpaper_dock_camera">Camera</string>
+    <string name="viewer_wallpaper_gallery_sim">Gallery main screen background preview</string>
+    <string name="viewer_wallpaper_app_set">Set as the gallery background.</string>
+    <string name="viewer_wallpaper_set_for">Wallpaper set: %1$s</string>
+    <string name="viewer_wallpaper_failed">Failed to set wallpaper.</string>
+    <string name="viewer_wallpaper_applying">Applying…</string>
+    <string name="viewer_wallpaper_apply_app">Set as gallery background</string>
+    <string name="viewer_wallpaper_album_count">%1$d items</string>
+
+    <!-- GIF extraction -->
+    <string name="viewer_gif_title">Create GIF</string>
+    <string name="viewer_gif_subtitle">Pick a segment to export as a high-quality GIF</string>
+    <string name="viewer_gif_generated_cd">Generated GIF</string>
+    <string name="viewer_gif_start_frame_cd">Start frame</string>
+    <string name="viewer_gif_range">Range: %1$s ~ %2$s</string>
+    <string name="viewer_gif_start_point">Start point</string>
+    <string name="viewer_gif_length">Length</string>
+    <string name="viewer_gif_seconds">%1$ds</string>
+    <string name="viewer_gif_speed">Playback speed</string>
+    <string name="viewer_gif_speed_normal">1.0x (normal)</string>
+    <string name="viewer_gif_fps">Frame rate (FPS)</string>
+    <string name="viewer_gif_resolution">Resolution (width)</string>
+    <string name="viewer_gif_saved_title">GIF saved!</string>
+    <string name="viewer_gif_saved_desc">Saved to Pictures/GIF and available in the gallery right away.</string>
+    <string name="viewer_gif_converting">Converting GIF frames… (%1$d / %2$d, %3$d%%)</string>
+    <string name="viewer_gif_cancel_conversion">Cancel conversion</string>
+    <string name="viewer_gif_share_chooser">Share GIF</string>
+    <string name="viewer_gif_share">Share</string>
+    <string name="viewer_gif_done">Done</string>
+    <string name="viewer_gif_saved_toast">GIF saved!</string>
+    <string name="viewer_gif_cancelled">GIF creation cancelled.</string>
+
+    <!-- GIF conversion errors (VideoToGifConverter) -->
+    <string name="viewer_gif_error_invalid_duration">Invalid video length.</string>
+    <string name="viewer_gif_error_invalid_options">Invalid options.</string>
+    <string name="viewer_gif_error_encoder_init">Failed to initialize the GIF encoder.</string>
+    <string name="viewer_gif_error_frame_encode">Failed to encode frame %1$d.</string>
+    <string name="viewer_gif_error_no_frames">Couldn\'t extract any valid video frames.</string>
+    <string name="viewer_gif_error_encoder_finish">Failed to finalize the GIF encoder.</string>
+    <string name="viewer_gif_error_file_create">Failed to create the GIF file.</string>
+    <string name="viewer_gif_error_out_of_memory">Not enough memory. Try a lower resolution or a shorter length.</string>
+    <string name="viewer_gif_error_conversion">Error during GIF conversion: %1$s</string>
+    <string name="viewer_gif_error_unknown">Unknown error</string>
+    <string name="viewer_gif_error_temp_empty">The temporary GIF file is empty or missing.</string>
+    <string name="viewer_gif_error_mediastore_insert">Failed to create the MediaStore entry.</string>
+    <string name="viewer_gif_error_mediastore_stream">Failed to open the MediaStore output stream.</string>
+    <string name="viewer_gif_error_copy_mismatch">File copy error: source size (%1$d) and copied size (%2$d) differ</string>
+    <string name="viewer_gif_error_mediastore_pending">Failed to update MediaStore IS_PENDING=0.</string>
+    <string name="viewer_gif_error_save">Failed to save GIF: %1$s</string>
+
+    <!-- Details (Exif) -->
+    <string name="viewer_exif_title">Details (Exif)</string>
+    <string name="viewer_exif_basic">Basic info</string>
+    <string name="viewer_exif_file_name">File name</string>
+    <string name="viewer_exif_path">Path</string>
+    <string name="viewer_exif_date_taken">Date taken</string>
+    <string name="viewer_exif_resolution">Resolution</string>
+    <string name="viewer_exif_file_size">File size</string>
+    <string name="viewer_exif_file_type">File type</string>
+    <string name="viewer_exif_camera_section">Camera &amp; shooting metadata</string>
+    <string name="viewer_exif_device">Device</string>
+    <string name="viewer_exif_aperture">Aperture</string>
+    <string name="viewer_exif_shutter">Shutter speed</string>
+    <string name="viewer_exif_iso">ISO</string>
+    <string name="viewer_exif_focal">Focal length</string>
+
+    <!-- Slideshow settings -->
+    <string name="viewer_slideshow_interval_1">1s (very fast)</string>
+    <string name="viewer_slideshow_interval_2">2s (fast)</string>
+    <string name="viewer_slideshow_interval_3">3s (normal)</string>
+    <string name="viewer_slideshow_interval_5">5s (relaxed)</string>
+    <string name="viewer_slideshow_interval_10">10s (slow)</string>
+    <string name="viewer_slideshow_settings">Slideshow settings</string>
+    <string name="viewer_slideshow_interval">Transition interval</string>
+    <string name="viewer_slideshow_repeat">Start over after the last item</string>
+    <string name="viewer_slideshow_start_button">Start</string>
+</resources>
