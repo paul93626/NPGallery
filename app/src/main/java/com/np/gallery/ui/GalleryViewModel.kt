@@ -59,6 +59,15 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     private val prefs =
         application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    // 숨김 PIN 해시 전용 저장소. res/xml 백업 규칙에서 제외해 기기 백업(allowBackup)에 실리지 않게 한다.
+    private val securePrefs =
+        application.getSharedPreferences(PREFS_SECURE_NAME, Context.MODE_PRIVATE).also { secure ->
+            // 예전 버전은 일반 설정 파일에 저장했음 → 1회 이동
+            prefs.getString(KEY_HIDDEN_PASSWORD, null)?.let { old ->
+                if (!secure.contains(KEY_HIDDEN_PASSWORD)) secure.edit().putString(KEY_HIDDEN_PASSWORD, old).apply()
+                prefs.edit().remove(KEY_HIDDEN_PASSWORD).apply()
+            }
+        }
     private val repository = MediaRepository(application.applicationContext)
     private val trashManager = com.np.gallery.data.TrashManager(application.applicationContext)
 
@@ -84,7 +93,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     // 정렬 상태 & 숨김 파일 표시 상태
     val sortOrder = MutableStateFlow(loadSort())
     val showHidden = MutableStateFlow(loadShowHidden())
-    val hasHiddenPassword = MutableStateFlow(prefs.contains(KEY_HIDDEN_PASSWORD))
+    val hasHiddenPassword = MutableStateFlow(securePrefs.contains(KEY_HIDDEN_PASSWORD))
 
     // QP Gallery 시그니처: 앱 내 커스텀 배경화면 및 투명도 설정
     val appBackgroundUri = MutableStateFlow(prefs.getString(KEY_APP_BACKGROUND_URI, null))
@@ -146,9 +155,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    // 즐겨찾기 (ID Set)
-    private val _favorites = MutableStateFlow<Set<Long>>(loadFavorites())
-    val favorites: StateFlow<Set<Long>> = _favorites.asStateFlow()
+    // 즐겨찾기 (파일 절대경로 Set)
+    private val _favorites = MutableStateFlow<Set<String>>(loadFavorites())
+    val favorites: StateFlow<Set<String>> = _favorites.asStateFlow()
 
     // 다중 선택 상태 (미디어 파일 및 폴더)
     private val _selection = MutableStateFlow<Set<Long>>(emptySet())
@@ -374,7 +383,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     val favoriteItems: StateFlow<List<MediaItem>> = combine(
         _items, _favorites
     ) { allItems, favs ->
-        allItems.filter { it.id in favs }
+        if (favs.isEmpty()) emptyList() else allItems.filter { it.fullPath in favs }
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     init {
@@ -407,7 +416,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
                 // 최신 세대 요청이고 현재 코루틴이 여전히 유효한 경우에만 상태 업데이트
                 if (currentGen == loadGeneration.get() && isActive) {
-                    applyPendingFavorites(result)
+                    migrateLegacyFavorites(result)
                     val albums = repository.albumsOf(result, currentShowHidden)
                     val tree = repository.buildFolderTree(result)
                     _items.value = result
@@ -620,16 +629,16 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun getHiddenPasswordHash(): String? {
-        return prefs.getString(KEY_HIDDEN_PASSWORD, null)
+        return securePrefs.getString(KEY_HIDDEN_PASSWORD, null)
     }
 
     fun setHiddenPassword(hash: String) {
-        prefs.edit().putString(KEY_HIDDEN_PASSWORD, hash).apply()
+        securePrefs.edit().putString(KEY_HIDDEN_PASSWORD, hash).apply()
         hasHiddenPassword.value = true
     }
 
     fun removeHiddenPassword() {
-        prefs.edit().remove(KEY_HIDDEN_PASSWORD).apply()
+        securePrefs.edit().remove(KEY_HIDDEN_PASSWORD).apply()
         hasHiddenPassword.value = false
     }
 
@@ -1006,10 +1015,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                             if (files.isNotEmpty()) {
                                 val mediaItems = files.map { file ->
                                     MediaItem(
-                                        id = file.absolutePath.hashCode().toLong(),
+                                        id = com.np.gallery.model.syntheticMediaId(file.absolutePath),
                                         uri = Uri.fromFile(file),
                                         displayName = file.name,
                                         dateTaken = file.lastModified(),
+                                        dateModified = file.lastModified() / 1000,
                                         width = 0, height = 0,
                                         size = file.length(),
                                         bucketName = dir.name,
@@ -1286,68 +1296,53 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // 즐겨찾기 토글
-    fun toggleFavorite(id: Long) {
+    // --- 즐겨찾기: 파일 절대경로로 저장 ---
+    // 예전에는 MediaStore ID로 저장해서, 파일을 옮기면 새 ID가 발급돼 즐겨찾기가 사라졌다.
+    // 경로로 저장하면 이동·이름변경 때 경로만 바꿔 주면 되고, 즉시 저장되므로 앱이 종료돼도 유지된다.
+    fun toggleFavorite(item: MediaItem) {
+        val key = item.fullPath.ifBlank { return }
         _favorites.update { cur ->
-            val updated = if (cur.contains(id)) cur - id else cur + id
-            saveFavorites(updated)
-            updated
+            (if (key in cur) cur - key else cur + key).also { saveFavorites(it) }
         }
     }
 
-    fun isFavorite(id: Long): Boolean = _favorites.value.contains(id)
-
-    // --- 이동/이름변경 후 즐겨찾기 유지 ---
-    // 즐겨찾기는 MediaStore ID로 저장되는데, 파일을 옮기면 새 ID가 발급돼 즐겨찾기가 사라졌다.
-    // 옮기기 직전에 새 경로를 기억해 두고, 다음 load()에서 그 경로의 새 ID로 다시 등록한다.
-    private val pendingFavoritePaths = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    fun isFavorite(item: MediaItem): Boolean = item.fullPath.isNotBlank() && item.fullPath in _favorites.value
 
     private fun rememberMovedFavorites(result: com.np.gallery.model.BatchOperationResult<MediaItem>) {
-        val favs = _favorites.value
-        val movedFavIds = mutableSetOf<Long>()
-        for (r in result.results) {
+        val moves = result.results.mapNotNull { r ->
             val target = r.targetPath
-            if (r.isSuccess && target != null && r.item.id in favs) {
-                pendingFavoritePaths.add(target)
-                movedFavIds.add(r.item.id)
-            }
-        }
-        if (movedFavIds.isNotEmpty()) {
-            _favorites.update { cur -> (cur - movedFavIds).also { saveFavorites(it) } }
+            if (r.isSuccess && target != null && r.item.fullPath.isNotBlank()) r.item.fullPath to target else null
+        }.toMap()
+        if (moves.isEmpty()) return
+        _favorites.update { cur ->
+            if (cur.none { it in moves }) cur
+            else cur.map { moves[it] ?: it }.toSet().also { saveFavorites(it) }
         }
     }
 
-    // 폴더 단위 이동/이름변경: oldDir 아래 즐겨찾기 파일들의 새 경로를 기억
+    // 폴더 단위 이동/이름변경: oldDir 아래 즐겨찾기 경로의 앞부분을 newDir로 바꾼다
     private fun remapFavoritePaths(oldDir: String, newDir: String) {
-        val favs = _favorites.value
-        if (favs.isEmpty()) return
         val oldPrefix = oldDir.trimEnd('/') + "/"
         val newPrefix = newDir.trimEnd('/') + "/"
-        val movedFavIds = mutableSetOf<Long>()
-        for (item in _items.value) {
-            if (item.id in favs && item.fullPath.startsWith(oldPrefix)) {
-                pendingFavoritePaths.add(newPrefix + item.fullPath.removePrefix(oldPrefix))
-                movedFavIds.add(item.id)
-            }
-        }
-        if (movedFavIds.isNotEmpty()) {
-            _favorites.update { cur -> (cur - movedFavIds).also { saveFavorites(it) } }
+        _favorites.update { cur ->
+            if (cur.none { it.startsWith(oldPrefix) }) cur
+            else cur.map { if (it.startsWith(oldPrefix)) newPrefix + it.removePrefix(oldPrefix) else it }
+                .toSet().also { saveFavorites(it) }
         }
     }
 
-    private fun applyPendingFavorites(items: List<MediaItem>) {
-        if (pendingFavoritePaths.isEmpty()) return
-        val resolved = mutableSetOf<Long>()
-        synchronized(pendingFavoritePaths) {
-            for (item in items) {
-                if (item.fullPath.isNotBlank() && pendingFavoritePaths.remove(item.fullPath)) {
-                    resolved.add(item.id)
-                }
-            }
-        }
-        if (resolved.isNotEmpty()) {
-            _favorites.update { cur -> (cur + resolved).also { saveFavorites(it) } }
-        }
+    /** 예전 버전의 ID 기반 즐겨찾기를 첫 load() 결과로 경로 기반으로 옮긴다(1회). */
+    private fun migrateLegacyFavorites(items: List<MediaItem>) {
+        val legacy = prefs.getStringSet(KEY_FAVORITES_LEGACY_IDS, null) ?: return
+        val ids = legacy.mapNotNull { it.toLongOrNull() }.toSet()
+        val paths = items.asSequence()
+            .filter { it.fullPath.isNotBlank() }
+            // MediaStore ID, 또는 MediaStore에 없는 파일에 예전에 쓰던 32비트 경로 해시 ID
+            .filter { it.id in ids || it.fullPath.hashCode().toLong() in ids }
+            .map { it.fullPath }
+            .toSet()
+        _favorites.update { cur -> (cur + paths).also { saveFavorites(it) } }
+        prefs.edit().remove(KEY_FAVORITES_LEGACY_IDS).apply()
     }
 
     fun deleteSingle(id: Long) {
@@ -1582,13 +1577,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     // --- 영속화 로드 및 저장 ---
 
 
-    private fun loadFavorites(): Set<Long> {
-        val raw = prefs.getStringSet(KEY_FAVORITES, emptySet()) ?: emptySet()
-        return raw.mapNotNull { it.toLongOrNull() }.toSet()
-    }
+    private fun loadFavorites(): Set<String> =
+        prefs.getStringSet(KEY_FAVORITE_PATHS, emptySet())?.toSet() ?: emptySet()
 
-    private fun saveFavorites(favs: Set<Long>) {
-        prefs.edit().putStringSet(KEY_FAVORITES, favs.map { it.toString() }.toSet()).apply()
+    private fun saveFavorites(favs: Set<String>) {
+        prefs.edit().putStringSet(KEY_FAVORITE_PATHS, favs).apply()
     }
 
     private fun loadColumns(): Int =
@@ -1689,6 +1682,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     companion object {
         private const val PREFS_NAME = "np_gallery_prefs"
+        private const val PREFS_SECURE_NAME = "np_gallery_secure" // res/xml/backup_rules.xml, data_extraction_rules.xml 에서 백업 제외
         private const val KEY_COLUMNS = "columns"
         private const val KEY_SORT = "sort"
         private const val KEY_FOLDER_SORT = "folder_sort"
@@ -1700,7 +1694,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         private const val KEY_ALBUM_VIEW_MODE = "album_view_mode"
         private const val KEY_VIEW_MODE = "view_mode"
         private const val KEY_SLIDESHOW_INTERVAL = "slideshow_interval"
-        private const val KEY_FAVORITES = "favorites"
+        private const val KEY_FAVORITES_LEGACY_IDS = "favorites" // 예전 ID 기반 (migrateLegacyFavorites에서 1회 변환 후 삭제)
+        private const val KEY_FAVORITE_PATHS = "favorite_paths"
         private const val KEY_CUSTOM_PALETTES = "custom_palettes"
         private const val KEY_ACTIVE_CUSTOM_PALETTE = "active_custom_palette"
         private const val KEY_EXPLORER_VIEW_TYPE = "explorer_view_type"

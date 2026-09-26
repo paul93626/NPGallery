@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 이하 자동 백업(android:fullBackupContent). 숨김 PIN 해시 파일은 백업하지 않는다. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="np_gallery_secure.xml" />
+</full-backup-content>

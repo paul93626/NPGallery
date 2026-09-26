@@ -54,10 +54,57 @@ fun Context.findActivity(): Activity? {
 }
 
 object SecurityUtils {
+    private const val PREFIX = "pbkdf2"
+    private const val ITERATIONS = 100_000
+
+    /**
+     * PIN 해시: 무작위 salt + PBKDF2. 형식 "pbkdf2$알고리즘$반복$salt(hex)$hash(hex)".
+     * 예전 형식(salt 없는 SHA-256 hex)은 [verifyPassword]가 계속 받아 주고, 확인에 성공하면 호출 측이 새 형식으로 다시 저장한다.
+     */
     fun hashPassword(password: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val hash = digest.digest(password.toByteArray(Charsets.UTF_8))
-        return hash.joinToString("") { "%02x".format(it) }
+        val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        val algorithm = pbkdf2Algorithm()
+        val hash = pbkdf2(password, salt, ITERATIONS, algorithm)
+        return listOf(PREFIX, algorithm, ITERATIONS.toString(), salt.toHex(), hash.toHex()).joinToString("$")
+    }
+
+    fun verifyPassword(password: String, stored: String?): Boolean {
+        if (stored.isNullOrBlank()) return false
+        val parts = stored.split('$')
+        if (parts.size == 5 && parts[0] == PREFIX) {
+            val iterations = parts[2].toIntOrNull() ?: return false
+            val expected = parts[4].hexToBytes() ?: return false
+            val salt = parts[3].hexToBytes() ?: return false
+            val actual = try { pbkdf2(password, salt, iterations, parts[1]) } catch (_: Exception) { return false }
+            return MessageDigest.isEqual(actual, expected)
+        }
+        return MessageDigest.isEqual(legacySha256(password).toByteArray(), stored.toByteArray())
+    }
+
+    /** 예전 형식이면 true — 확인에 성공한 뒤 새 형식으로 다시 저장해야 한다. */
+    fun isLegacyHash(stored: String?): Boolean = !stored.isNullOrBlank() && !stored.startsWith("$PREFIX$")
+
+    private fun legacySha256(password: String): String =
+        MessageDigest.getInstance("SHA-256").digest(password.toByteArray(Charsets.UTF_8)).toHex()
+
+    // PBKDF2WithHmacSHA256은 Android 8.0(API 26)부터. 그 이전 기기는 SHA1 변형을 쓴다(형식에 알고리즘을 기록).
+    private fun pbkdf2Algorithm(): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) "PBKDF2WithHmacSHA256" else "PBKDF2WithHmacSHA1"
+
+    private fun pbkdf2(password: String, salt: ByteArray, iterations: Int, algorithm: String): ByteArray {
+        val spec = javax.crypto.spec.PBEKeySpec(password.toCharArray(), salt, iterations, 256)
+        return try {
+            javax.crypto.SecretKeyFactory.getInstance(algorithm).generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+
+    private fun String.hexToBytes(): ByteArray? {
+        if (length % 2 != 0) return null
+        return try { ByteArray(length / 2) { i -> substring(i * 2, i * 2 + 2).toInt(16).toByte() } } catch (_: Exception) { null }
     }
 }
 
@@ -165,7 +212,7 @@ fun CreatePasswordDialog(
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "숨김 파일 및 폴더를 보호하기 위해 숫자 PIN(비밀번호)을 설정하세요.",
+                    text = "이 앱에서 숨김 파일·폴더를 표시할 때 물어볼 숫자 PIN을 설정하세요.\n파일 자체는 암호화되지 않아 파일 관리자나 PC에서는 보일 수 있습니다.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -249,7 +296,8 @@ fun CreatePasswordDialog(
 fun VerifyPasswordDialog(
     correctHash: String,
     onDismissRequest: () -> Unit,
-    onSuccess: () -> Unit
+    onSuccess: () -> Unit,
+    onUpgradeHash: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     var password by remember { mutableStateOf("") }
@@ -351,7 +399,9 @@ fun VerifyPasswordDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (SecurityUtils.hashPassword(password) == correctHash) {
+                    if (SecurityUtils.verifyPassword(password, correctHash)) {
+                        // 예전 형식(salt 없는 SHA-256)으로 저장돼 있으면 이번에 새 형식으로 바꿔 저장
+                        if (SecurityUtils.isLegacyHash(correctHash)) onUpgradeHash(SecurityUtils.hashPassword(password))
                         onSuccess()
                     } else {
                         errorMessage = "비밀번호가 일치하지 않습니다."
@@ -462,7 +512,7 @@ fun ChangePasswordDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (!correctHash.isNullOrBlank() && SecurityUtils.hashPassword(oldPassword) != correctHash) {
+                    if (!correctHash.isNullOrBlank() && !SecurityUtils.verifyPassword(oldPassword, correctHash)) {
                         errorMessage = "현재 비밀번호가 일치하지 않습니다."
                         return@TextButton
                     }

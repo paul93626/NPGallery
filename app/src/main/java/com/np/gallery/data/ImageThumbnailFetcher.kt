@@ -19,17 +19,20 @@ import kotlinx.coroutines.withContext
 
 /**
  * 그리드 및 앨범 썸네일(is_thumbnail == true) 전용 Fetcher.
- * Android 10+ 시스템 썸네일(512px)을 받아 Coil DiskCache에 JPEG로 캐시한다.
+ * Android 10+ 시스템 썸네일(표시 크기에 따라 256/512px)을 받아 Coil DiskCache에 JPEG로 캐시한다.
  * 뷰어 화면의 원본 고해상도 로딩에는 관여하지 않는다.
  */
 class ImageThumbnailFetcher(
     private val context: Context,
     private val data: Uri,
-    private val diskCache: DiskCache?
+    private val diskCache: DiskCache?,
+    private val options: Options
 ) : Fetcher {
 
     override suspend fun fetch(): FetchResult? = withContext(Dispatchers.IO) {
-        val cacheKey = "ithumb:$data"
+        val size = ThumbnailSupport.targetSize(options)
+        // 수정시각·크기(버전)와 해상도를 키에 넣어, 파일이 바뀌면 새 썸네일을 만든다
+        val cacheKey = "ithumb:$data:${ThumbnailSupport.versionOf(context, data, options)}:$size"
 
         // 1. 디스크 캐시 적중
         ThumbnailSupport.read(diskCache, cacheKey)?.let { cached ->
@@ -41,7 +44,7 @@ class ImageThumbnailFetcher(
         }
 
         // 2. 썸네일 추출 (Android 10+ 시스템 썸네일 또는 BitmapFactory 샘플링)
-        val bitmap = loadThumbnail(context, data) ?: return@withContext null
+        val bitmap = loadThumbnail(context, data, size) ?: return@withContext null
 
         // 3. 캐시에 저장
         ThumbnailSupport.write(diskCache, cacheKey, bitmap)
@@ -53,11 +56,11 @@ class ImageThumbnailFetcher(
         )
     }
 
-    private fun loadThumbnail(context: Context, uri: Uri): Bitmap? {
+    private fun loadThumbnail(context: Context, uri: Uri, size: Int): Bitmap? {
         // Android 10+ ContentResolver.loadThumbnail (MediaProvider 캐시 사용)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
-                val thumb = context.contentResolver.loadThumbnail(uri, Size(THUMB_SIZE, THUMB_SIZE), null)
+                val thumb = context.contentResolver.loadThumbnail(uri, Size(size, size), null)
                 // null이면 아래 수동 디코딩으로 폴백 (일부 provider URI는 예외 없이 null을 돌려줌)
                 if (thumb != null) return thumb
             } catch (_: Exception) {}
@@ -72,7 +75,7 @@ class ImageThumbnailFetcher(
 
             var sampleSize = 1
             val maxDim = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
-            while (maxDim / (sampleSize * 2) >= THUMB_SIZE) {
+            while (maxDim / (sampleSize * 2) >= size) {
                 sampleSize *= 2
             }
 
@@ -98,11 +101,8 @@ class ImageThumbnailFetcher(
                 com.np.gallery.util.AnimatedImageHelper.isAnimated(context, data, mime, data.lastPathSegment)
             ) return null
 
-            return ImageThumbnailFetcher(context, data, imageLoader.diskCache)
+            return ImageThumbnailFetcher(context, data, imageLoader.diskCache, options)
         }
     }
 
-    private companion object {
-        const val THUMB_SIZE = 512
-    }
 }

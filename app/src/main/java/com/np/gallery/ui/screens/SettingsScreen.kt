@@ -632,7 +632,7 @@ fun SettingsScreen(
             ExpandableSettingsSection(
                 icon = Icons.Filled.Security,
                 title = "보안",
-                subtitle = if (hasHiddenPassword) "비밀번호 보호 활성화됨" else "비밀번호 미설정",
+                subtitle = if (hasHiddenPassword) "숨김 모드 PIN 설정됨" else "PIN 미설정",
                 isExpanded = expandedSections.contains("security"),
                 onToggle = { toggleSection("security") }
             ) {
@@ -649,15 +649,15 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (hasHiddenPassword) "비밀번호 보호 활성화됨" else "비밀번호 미설정 (잠금 없음)",
+                            text = if (hasHiddenPassword) "숨김 모드 PIN 설정됨" else "PIN 미설정",
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = if (hasHiddenPassword) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = if (hasHiddenPassword)
-                                "숨김 모드를 켤 때마다 비밀번호 인증이 필요합니다."
+                                "이 앱에서 숨김 모드를 켤 때마다 PIN 인증이 필요합니다. 파일 자체는 암호화되지 않아 파일 관리자·PC에서는 보일 수 있습니다."
                             else
-                                "비밀번호를 설정하면 허가되지 않은 사용자가 숨김 사진을 볼 수 없습니다.",
+                                "PIN을 설정하면 이 앱에서 숨김 사진을 표시할 때 PIN을 묻습니다. 파일을 암호화하지는 않습니다.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1067,6 +1067,7 @@ fun SettingsScreen(
     if (showRemovePasswordDialog) {
         VerifyPasswordDialog(
             correctHash = vm.getHiddenPasswordHash() ?: "",
+            onUpgradeHash = vm::setHiddenPassword,
             onDismissRequest = { showRemovePasswordDialog = false },
             onSuccess = {
                 vm.removeHiddenPassword()
@@ -1592,6 +1593,7 @@ private fun InAppPhotoPickerDialog(
         if (showVerifyPasswordDialog) {
             VerifyPasswordDialog(
                 correctHash = vm.getHiddenPasswordHash() ?: "",
+                onUpgradeHash = vm::setHiddenPassword,
                 onDismissRequest = { showVerifyPasswordDialog = false },
                 onSuccess = {
                     showHiddenInPicker = true

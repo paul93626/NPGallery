@@ -120,12 +120,7 @@ class MediaRepository(context: Context) {
      * (최초 로딩 블로킹을 방지하기 위해 동기 pending scan은 분리됨)
      */
     suspend fun queryMedia(sort: SortOrder = SortOrder.NEWEST, showHidden: Boolean = false): List<MediaItem> = withContext(Dispatchers.IO) {
-        val imageList = queryImageItems()
-        val videoList = queryVideoItems()
-        val combined = ArrayList<MediaItem>(imageList.size + videoList.size).apply {
-            addAll(imageList)
-            addAll(videoList)
-        }
+        val combined = queryAllMediaItems()
 
         val finalItems = if (showHidden) {
             val hiddenFolders = findHiddenFoldersOnDevice()
@@ -176,183 +171,101 @@ class MediaRepository(context: Context) {
     suspend fun queryImages(sort: SortOrder, showHidden: Boolean = false): List<MediaItem> = queryMedia(sort, showHidden)
 
 
-    private fun queryImageItems(): List<MediaItem> {
-        val projectionList = mutableListOf(
-            MediaStore.Images.Media._ID,
-            MediaStore.Images.Media.DISPLAY_NAME,
-            MediaStore.Images.Media.DATE_TAKEN,
-            MediaStore.Images.Media.DATE_ADDED,
-            MediaStore.Images.Media.WIDTH,
-            MediaStore.Images.Media.HEIGHT,
-            MediaStore.Images.Media.SIZE,
-            MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
-            MediaStore.Images.Media.MIME_TYPE,
-            MediaStore.Images.Media.ORIENTATION,
-            MediaStore.MediaColumns.DATA
-        )
+    /**
+     * MediaStore에서 사진·동영상을 읽는다.
+     * Android 10+는 Files 컬렉션을 media_type 필터로 한 번만 조회하고,
+     * 그 이전은 DURATION·ORIENTATION·DATE_TAKEN이 MediaColumns에 없어 Images/Video를 따로 조회한다.
+     */
+    private fun queryAllMediaItems(): List<MediaItem> {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            projectionList.add(MediaStore.MediaColumns.RELATIVE_PATH)
+            return queryMediaCollection(
+                MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)",
+                arrayOf(
+                    MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
+                    MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString()
+                ),
+                fixedIsVideo = null
+            )
         }
-
-        val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        val result = mutableListOf<MediaItem>()
-
-        appContext.contentResolver.query(
-            collection,
-            projectionList.toTypedArray(),
-            null,
-            null,
-            null
-        )?.use { cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
-            val nameCol = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
-            val takenCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_TAKEN)
-            val addedCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_ADDED)
-            val widthCol = cursor.getColumnIndex(MediaStore.Images.Media.WIDTH)
-            val heightCol = cursor.getColumnIndex(MediaStore.Images.Media.HEIGHT)
-            val sizeCol = cursor.getColumnIndex(MediaStore.Images.Media.SIZE)
-            val bucketCol = cursor.getColumnIndex(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
-            val mimeCol = cursor.getColumnIndex(MediaStore.Images.Media.MIME_TYPE)
-            val orientationCol = cursor.getColumnIndex(MediaStore.Images.Media.ORIENTATION)
-            val dataCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
-            val relativePathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
-            } else -1
-
-            while (cursor.moveToNext()) {
-                val id = cursor.getLong(idCol)
-                val dateTaken = when {
-                    takenCol != -1 && !cursor.isNull(takenCol) -> cursor.getLong(takenCol)
-                    addedCol != -1 && !cursor.isNull(addedCol) -> cursor.getLong(addedCol) * 1000L
-                    else -> 0L
-                }
-                val mimeType = if (mimeCol != -1 && !cursor.isNull(mimeCol)) {
-                    cursor.getString(mimeCol) ?: "image/*"
-                } else {
-                    "image/*"
-                }
-                val fullPath = if (dataCol != -1 && !cursor.isNull(dataCol)) {
-                    cursor.getString(dataCol) ?: ""
-                } else ""
-                // 행마다 File.exists()를 호출하지 않음: Android 11+ FUSE에서 건당 stat 비용이 커서 콜드 스타트가 사진 수에 비례해 느려짐.
-                // note: 이동 직후 등 MediaStore에 잠깐 남은 유령 행은 썸네일 로드 실패로만 드러남 — 문제되면 백그라운드 사후 검증 추가
-                val relativePath = if (relativePathCol != -1 && !cursor.isNull(relativePathCol)) {
-                    cursor.getString(relativePathCol) ?: ""
-                } else ""
-                val orientation = if (orientationCol != -1 && !cursor.isNull(orientationCol)) {
-                    cursor.getInt(orientationCol)
-                } else 0
-
-                result += MediaItem(
-                    id = id,
-                    uri = ContentUris.withAppendedId(collection, id),
-                    displayName = if (nameCol != -1 && !cursor.isNull(nameCol)) cursor.getString(nameCol) ?: "" else "",
-                    dateTaken = dateTaken,
-                    width = if (widthCol != -1 && !cursor.isNull(widthCol)) cursor.getInt(widthCol) else 0,
-                    height = if (heightCol != -1 && !cursor.isNull(heightCol)) cursor.getInt(heightCol) else 0,
-                    size = if (sizeCol != -1 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else 0L,
-                    bucketName = if (bucketCol != -1 && !cursor.isNull(bucketCol)) cursor.getString(bucketCol) ?: "" else "",
-                    mimeType = mimeType,
-                    isVideo = false,
-                    duration = 0L,
-                    orientation = orientation,
-                    relativePath = relativePath,
-                    fullPath = fullPath
-                )
-            }
-        }
-        return result
+        return queryMediaCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, null, null, fixedIsVideo = false) +
+            queryMediaCollection(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, null, null, fixedIsVideo = true)
     }
 
-    private fun queryVideoItems(): List<MediaItem> {
-        val projectionList = mutableListOf(
-            MediaStore.Video.Media._ID,
-            MediaStore.Video.Media.DISPLAY_NAME,
-            MediaStore.Video.Media.DATE_TAKEN,
-            MediaStore.Video.Media.DATE_ADDED,
-            MediaStore.Video.Media.WIDTH,
-            MediaStore.Video.Media.HEIGHT,
-            MediaStore.Video.Media.SIZE,
-            MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
-            MediaStore.Video.Media.MIME_TYPE,
-            MediaStore.Video.Media.DURATION,
-            MediaStore.MediaColumns.DATA
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            projectionList.add(MediaStore.MediaColumns.RELATIVE_PATH)
-            projectionList.add(MediaStore.Video.Media.ORIENTATION)
+    /** [fixedIsVideo]가 null이면 행마다 MEDIA_TYPE으로 사진/동영상을 판별한다(Files 컬렉션). */
+    private fun queryMediaCollection(
+        collection: Uri,
+        selection: String?,
+        selectionArgs: Array<String>?,
+        fixedIsVideo: Boolean?
+    ): List<MediaItem> {
+        val isQ = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        // Images/Video/Files 모두 같은 컬럼 이름("datetaken", "duration", "orientation" …)을 쓴다
+        val projection = buildList {
+            add(MediaStore.MediaColumns._ID)
+            add(MediaStore.MediaColumns.DISPLAY_NAME)
+            add(MediaStore.Images.Media.DATE_TAKEN)
+            add(MediaStore.MediaColumns.DATE_ADDED)
+            add(MediaStore.MediaColumns.DATE_MODIFIED)
+            add(MediaStore.MediaColumns.WIDTH)
+            add(MediaStore.MediaColumns.HEIGHT)
+            add(MediaStore.MediaColumns.SIZE)
+            add(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
+            add(MediaStore.MediaColumns.MIME_TYPE)
+            @Suppress("DEPRECATION")
+            add(MediaStore.MediaColumns.DATA)
+            if (fixedIsVideo == null) add(MediaStore.Files.FileColumns.MEDIA_TYPE)
+            if (fixedIsVideo != false) add(MediaStore.Video.Media.DURATION)
+            // 동영상 ORIENTATION은 Android 10+에만 있음
+            if (fixedIsVideo != true || isQ) add(MediaStore.Images.Media.ORIENTATION)
+            if (isQ) add(MediaStore.MediaColumns.RELATIVE_PATH)
         }
 
-        val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-        val result = mutableListOf<MediaItem>()
+        val result = ArrayList<MediaItem>()
+        appContext.contentResolver.query(collection, projection.toTypedArray(), selection, selectionArgs, null)?.use { c ->
+            val idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val nameCol = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+            val takenCol = c.getColumnIndex(MediaStore.Images.Media.DATE_TAKEN)
+            val addedCol = c.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
+            val modifiedCol = c.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+            val widthCol = c.getColumnIndex(MediaStore.MediaColumns.WIDTH)
+            val heightCol = c.getColumnIndex(MediaStore.MediaColumns.HEIGHT)
+            val sizeCol = c.getColumnIndex(MediaStore.MediaColumns.SIZE)
+            val bucketCol = c.getColumnIndex(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
+            val mimeCol = c.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
+            @Suppress("DEPRECATION")
+            val dataCol = c.getColumnIndex(MediaStore.MediaColumns.DATA)
+            val typeCol = c.getColumnIndex(MediaStore.Files.FileColumns.MEDIA_TYPE)
+            val durationCol = c.getColumnIndex(MediaStore.Video.Media.DURATION)
+            val orientationCol = c.getColumnIndex(MediaStore.Images.Media.ORIENTATION)
+            val relativePathCol = c.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
 
-        appContext.contentResolver.query(
-            collection,
-            projectionList.toTypedArray(),
-            null,
-            null,
-            null
-        )?.use { cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
-            val nameCol = cursor.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME)
-            val takenCol = cursor.getColumnIndex(MediaStore.Video.Media.DATE_TAKEN)
-            val addedCol = cursor.getColumnIndex(MediaStore.Video.Media.DATE_ADDED)
-            val widthCol = cursor.getColumnIndex(MediaStore.Video.Media.WIDTH)
-            val heightCol = cursor.getColumnIndex(MediaStore.Video.Media.HEIGHT)
-            val sizeCol = cursor.getColumnIndex(MediaStore.Video.Media.SIZE)
-            val bucketCol = cursor.getColumnIndex(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
-            val mimeCol = cursor.getColumnIndex(MediaStore.Video.Media.MIME_TYPE)
-            val durationCol = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
-            val dataCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
-            val relativePathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
-            } else -1
-            val orientationCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                cursor.getColumnIndex(MediaStore.Video.Media.ORIENTATION)
-            } else -1
+            fun str(i: Int): String? = if (i != -1 && !c.isNull(i)) c.getString(i) else null
+            fun long(i: Int): Long? = if (i != -1 && !c.isNull(i)) c.getLong(i) else null
+            fun int(i: Int): Int? = if (i != -1 && !c.isNull(i)) c.getInt(i) else null
 
-            while (cursor.moveToNext()) {
-                val id = cursor.getLong(idCol)
-                val dateTaken = when {
-                    takenCol != -1 && !cursor.isNull(takenCol) -> cursor.getLong(takenCol)
-                    addedCol != -1 && !cursor.isNull(addedCol) -> cursor.getLong(addedCol) * 1000L
-                    else -> 0L
-                }
-                val mimeType = if (mimeCol != -1 && !cursor.isNull(mimeCol)) {
-                    cursor.getString(mimeCol) ?: "video/*"
-                } else {
-                    "video/*"
-                }
-                val fullPath = if (dataCol != -1 && !cursor.isNull(dataCol)) {
-                    cursor.getString(dataCol) ?: ""
-                } else ""
+            while (c.moveToNext()) {
+                val id = c.getLong(idCol)
+                val isVideo = fixedIsVideo ?: (int(typeCol) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
+                val base = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
                 // 행마다 File.exists()를 호출하지 않음: Android 11+ FUSE에서 건당 stat 비용이 커서 콜드 스타트가 사진 수에 비례해 느려짐.
                 // note: 이동 직후 등 MediaStore에 잠깐 남은 유령 행은 썸네일 로드 실패로만 드러남 — 문제되면 백그라운드 사후 검증 추가
-                val relativePath = if (relativePathCol != -1 && !cursor.isNull(relativePathCol)) {
-                    cursor.getString(relativePathCol) ?: ""
-                } else ""
-                val duration = if (durationCol != -1 && !cursor.isNull(durationCol)) {
-                    cursor.getLong(durationCol)
-                } else 0L
-                val orientation = if (orientationCol != -1 && !cursor.isNull(orientationCol)) {
-                    cursor.getInt(orientationCol)
-                } else 0
-
                 result += MediaItem(
                     id = id,
-                    uri = ContentUris.withAppendedId(collection, id),
-                    displayName = if (nameCol != -1 && !cursor.isNull(nameCol)) cursor.getString(nameCol) ?: "" else "",
-                    dateTaken = dateTaken,
-                    width = if (widthCol != -1 && !cursor.isNull(widthCol)) cursor.getInt(widthCol) else 0,
-                    height = if (heightCol != -1 && !cursor.isNull(heightCol)) cursor.getInt(heightCol) else 0,
-                    size = if (sizeCol != -1 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else 0L,
-                    bucketName = if (bucketCol != -1 && !cursor.isNull(bucketCol)) cursor.getString(bucketCol) ?: "" else "",
-                    mimeType = mimeType,
-                    isVideo = true,
-                    duration = duration,
-                    orientation = orientation,
-                    relativePath = relativePath,
-                    fullPath = fullPath
+                    uri = ContentUris.withAppendedId(base, id),
+                    displayName = str(nameCol) ?: "",
+                    dateTaken = long(takenCol) ?: long(addedCol)?.times(1000L) ?: 0L,
+                    width = int(widthCol) ?: 0,
+                    height = int(heightCol) ?: 0,
+                    size = long(sizeCol) ?: 0L,
+                    bucketName = str(bucketCol) ?: "",
+                    mimeType = str(mimeCol) ?: if (isVideo) "video/*" else "image/*",
+                    isVideo = isVideo,
+                    duration = if (isVideo) long(durationCol) ?: 0L else 0L,
+                    orientation = int(orientationCol) ?: 0,
+                    relativePath = str(relativePathCol) ?: "",
+                    fullPath = str(dataCol) ?: "",
+                    dateModified = long(modifiedCol) ?: 0L
                 )
             }
         }
@@ -742,10 +655,11 @@ class MediaRepository(context: Context) {
                 val ext = file.extension.lowercase()
                 val isVid = ext in supportedVid
                 MediaItem(
-                    id = file.absolutePath.hashCode().toLong(),
+                    id = com.np.gallery.model.syntheticMediaId(file.absolutePath),
                     uri = Uri.fromFile(file),
                     displayName = file.name,
                     dateTaken = file.lastModified(),
+                    dateModified = file.lastModified() / 1000,
                     width = 0,
                     height = 0,
                     size = file.length(),
@@ -1073,10 +987,11 @@ class MediaRepository(context: Context) {
                     }
                     results.add(
                         MediaItem(
-                            id = file.absolutePath.hashCode().toLong(),
+                            id = com.np.gallery.model.syntheticMediaId(file.absolutePath),
                             uri = uri,
                             displayName = file.name,
                             dateTaken = file.lastModified(),
+                            dateModified = file.lastModified() / 1000,
                             width = 0,
                             height = 0,
                             size = file.length(),

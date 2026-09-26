@@ -20,6 +20,22 @@ data class MediaItem(
     val orientation: Int = 0,
     val relativePath: String = "",
     val fullPath: String = "",
-    val isHidden: Boolean = false
+    val isHidden: Boolean = false,
+    val dateModified: Long = 0L // 초 단위 (MediaStore DATE_MODIFIED). 썸네일 캐시 키에 사용
 )
 
+
+
+/**
+ * MediaStore에 없는 파일(숨김 폴더 스캔 등)의 ID. 경로의 64비트 FNV-1a 해시.
+ * 예전 `path.hashCode()`(32비트)는 충돌할 수 있었고 절반은 음수라 뷰어에서 "외부 미디어"로 오인돼 삭제가 막혔다.
+ * 2^62 이상 양수로 만들어 MediaStore ID(작은 양수) 및 외부 미디어 ID(음수)와 겹치지 않게 한다.
+ */
+fun syntheticMediaId(path: String): Long {
+    var h = -0x340d631b7bdddcdbL // FNV offset basis 0xcbf29ce484222325
+    for (c in path) {
+        h = h xor c.code.toLong()
+        h *= 0x100000001b3L
+    }
+    return (h and Long.MAX_VALUE) or (1L shl 62)
+}

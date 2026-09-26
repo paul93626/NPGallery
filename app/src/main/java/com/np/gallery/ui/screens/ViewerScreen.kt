@@ -280,7 +280,7 @@ fun ViewerScreen(
         }
     }
 
-    val isFavorite = favorites.contains(currentItem.id)
+    val isFavorite = currentItem.fullPath.isNotBlank() && currentItem.fullPath in favorites
     val dateText = remember(currentItem.dateTaken) {
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(currentItem.dateTaken))
     }
@@ -684,8 +684,8 @@ fun ViewerScreen(
                 ) {
                     // 1. 즐겨찾기 토글
                     IconButton(onClick = {
-                        if (currentItem.id > 0) {
-                            vm.toggleFavorite(currentItem.id)
+                        if (currentItem.fullPath.isNotBlank()) {
+                            vm.toggleFavorite(currentItem)
                         } else {
                             Toast.makeText(context, "외부 미디어는 즐겨찾기에 추가할 수 없습니다.", Toast.LENGTH_SHORT).show()
                         }

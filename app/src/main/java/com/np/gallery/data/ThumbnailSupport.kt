@@ -1,5 +1,6 @@
 package com.np.gallery.data
 
+import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -7,7 +8,9 @@ import android.net.Uri
 import android.provider.MediaStore
 import coil.disk.DiskCache
 import coil.request.Options
+import coil.size.Dimension
 import com.np.gallery.model.MediaConstants
+import java.io.File
 
 /**
  * 썸네일 요청에 붙이는 Coil 파라미터 키.
@@ -17,9 +20,37 @@ import com.np.gallery.model.MediaConstants
 object ThumbnailParams {
     const val MIME_TYPE = "np_mime_type"
     const val IS_VIDEO = "np_is_video"
+    /** 파일이 바뀌었는지 구분하는 값 ("수정시각_크기"). 캐시 키에 들어가 편집·교체된 파일의 옛 썸네일이 보이지 않게 한다. */
+    const val VERSION = "np_version"
+
+    fun versionOf(item: com.np.gallery.model.MediaItem): String = "${item.dateModified}_${item.size}"
 }
 
 internal object ThumbnailSupport {
+
+    /** Coil이 요청한 표시 크기에 맞춰 256 또는 512px. 5~6열 그리드에서 512px로 디코딩하던 낭비를 줄인다. */
+    fun targetSize(options: Options): Int {
+        val w = (options.size.width as? Dimension.Pixels)?.px ?: return 512
+        val h = (options.size.height as? Dimension.Pixels)?.px ?: w
+        return if (maxOf(w, h) <= 256) 256 else 512
+    }
+
+    /** 파라미터 → 파일 stat → MediaStore 조회 순. 그리드는 파라미터로 넘기므로 IPC 없음(폴더 커버 등만 조회). */
+    fun versionOf(context: Context, uri: Uri, options: Options): String {
+        (options.parameters.value(ThumbnailParams.VERSION) as? String)?.let { return it }
+        return try {
+            if (uri.scheme == ContentResolver.SCHEME_FILE) {
+                val f = File(uri.path ?: "")
+                if (f.exists()) "${f.lastModified() / 1000}_${f.length()}" else ""
+            } else {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.MediaColumns.SIZE),
+                    null, null, null
+                )?.use { c -> if (c.moveToFirst()) "${c.getLong(0)}_${c.getLong(1)}" else "" } ?: ""
+            }
+        } catch (_: Exception) { "" }
+    }
 
     /** 요청 파라미터 → MediaStore URI 경로 → 확장자 순으로 판별하고, 모두 모를 때만 IPC. */
     fun mimeTypeOf(context: Context, uri: Uri, options: Options): String? {

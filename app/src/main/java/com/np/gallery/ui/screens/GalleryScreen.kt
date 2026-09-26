@@ -1333,6 +1333,7 @@ fun GalleryScreen(
         if (showVerifyPasswordDialog) {
             VerifyPasswordDialog(
                 correctHash = vm.getHiddenPasswordHash() ?: "",
+                onUpgradeHash = vm::setHiddenPassword,
                 onDismissRequest = { showVerifyPasswordDialog = false },
                 onSuccess = {
                     vm.setShowHidden(true)
@@ -1524,6 +1525,7 @@ fun MediaItemCard(
                             // 타입을 넘겨 fetcher가 썸네일마다 contentResolver.getType() IPC를 하지 않게 함
                             setParameter(com.np.gallery.data.ThumbnailParams.MIME_TYPE, item.mimeType)
                             setParameter(com.np.gallery.data.ThumbnailParams.IS_VIDEO, item.isVideo)
+                            setParameter(com.np.gallery.data.ThumbnailParams.VERSION, com.np.gallery.data.ThumbnailParams.versionOf(item))
                         }
                     }
                     .crossfade(true)

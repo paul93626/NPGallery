@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ 클라우드 백업·기기 간 이전(android:dataExtractionRules). 숨김 PIN 해시 파일은 제외한다. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="np_gallery_secure.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="np_gallery_secure.xml" />
+    </device-transfer>
+</data-extraction-rules>
