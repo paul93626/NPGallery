@@ -430,7 +430,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 SortOrder.SIZE_ASC -> out.sortedBy { it.size }
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+    // 검색 필터: searchFilter는 아래(setQuery 옆)에 선언돼 아직 초기화 전이라 flow{}로 구독 시점까지 참조를 미룬다
+    }.combine(kotlinx.coroutines.flow.flow { searchFilter.collect { emit(it) } }) { list, f -> filterBySearch(list, f) }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     // 타임라인 날짜별 그룹핑 (예: "오늘", "어제", "2024년 5월", "2024년 4월")
     val timelineItems: StateFlow<Map<String, List<MediaItem>>> = combine(
@@ -603,6 +605,44 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     fun setQuery(q: String) {
         query.value = q
     }
+
+    // --- 검색 필터 (종류·기간·폴더): visibleItems 끝단에서 검색어와 AND로 적용. 검색창을 닫으면 초기화 ---
+    private val _searchFilter = MutableStateFlow(com.np.gallery.data.SearchFilter.DEFAULT)
+    val searchFilter: StateFlow<com.np.gallery.data.SearchFilter> = _searchFilter.asStateFlow()
+
+    fun setSearchType(type: com.np.gallery.data.SearchMediaType) {
+        _searchFilter.value = _searchFilter.value.copy(type = type)
+    }
+
+    // CUSTOM이 아닌 기간을 고르면 직접 선택한 날짜는 버린다
+    fun setSearchPeriod(period: com.np.gallery.data.SearchPeriod) {
+        _searchFilter.value = _searchFilter.value.copy(period = period, customStartUtcMillis = null, customEndUtcMillis = null)
+    }
+
+    /** DateRangePicker의 UTC 자정 millis 그대로 */
+    fun setSearchCustomRange(startUtcMillis: Long, endUtcMillis: Long?) {
+        _searchFilter.value = _searchFilter.value.copy(
+            period = com.np.gallery.data.SearchPeriod.CUSTOM,
+            customStartUtcMillis = startUtcMillis,
+            customEndUtcMillis = endUtcMillis ?: startUtcMillis
+        )
+    }
+
+    fun setSearchFolder(folderPath: String?) {
+        _searchFilter.value = _searchFilter.value.copy(folderPath = folderPath)
+    }
+
+    fun resetSearchFilter() {
+        _searchFilter.value = com.np.gallery.data.SearchFilter.DEFAULT
+    }
+
+    // 기본 필터면 목록을 그대로 통과(검색창이 닫혀 있을 때 비용 0)
+    private suspend fun filterBySearch(list: List<MediaItem>, f: com.np.gallery.data.SearchFilter): List<MediaItem> =
+        if (f.isDefault) list else withContext(Dispatchers.Default) {
+            com.np.gallery.data.applySearchFilter(
+                list, f, System.currentTimeMillis(), java.util.TimeZone.getDefault(), repository::getDirectoryPath
+            )
+        }
 
     fun setAlbumFilter(name: String?) {
         clearSelection()

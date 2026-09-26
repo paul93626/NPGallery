@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 검색 필터 칩 (검색창 아래) -->
+    <string name="search_type_all">전체</string>
+    <string name="search_type_photo">사진</string>
+    <string name="search_type_video">동영상</string>
+    <string name="search_period_all">전체</string>
+    <string name="search_period_today">오늘</string>
+    <string name="search_period_this_month">이번 달</string>
+    <string name="search_period_this_year">올해</string>
+    <string name="search_period_custom">직접 선택</string>
+    <string name="search_period_range">%1$s ~ %2$s</string>
+    <string name="search_period_dialog_title">기간 선택</string>
+    <string name="search_folder">폴더</string>
+    <string name="search_folder_dialog_title">폴더 선택</string>
+    <string name="search_folder_clear">폴더 선택 해제</string>
+    <string name="search_folder_empty">미디어가 있는 폴더가 없습니다</string>
+    <string name="search_reset_filters">필터 초기화</string>
+    <string name="search_ok">확인</string>
+    <string name="search_cancel">취소</string>
+    <string name="search_cd_type_filter">파일 종류 필터</string>
+    <string name="search_cd_period_filter">기간 필터</string>
+    <plurals name="search_result_count">
+        <item quantity="other">결과 %1$d개</item>
+    </plurals>
+</resources>

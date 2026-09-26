@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Search filter chips (below the search field) -->
+    <string name="search_type_all">All</string>
+    <string name="search_type_photo">Photos</string>
+    <string name="search_type_video">Videos</string>
+    <string name="search_period_all">Any time</string>
+    <string name="search_period_today">Today</string>
+    <string name="search_period_this_month">This month</string>
+    <string name="search_period_this_year">This year</string>
+    <string name="search_period_custom">Custom</string>
+    <string name="search_period_range">%1$s – %2$s</string>
+    <string name="search_period_dialog_title">Select dates</string>
+    <string name="search_folder">Folder</string>
+    <string name="search_folder_dialog_title">Choose folder</string>
+    <string name="search_folder_clear">Clear folder</string>
+    <string name="search_folder_empty">No folders with media</string>
+    <string name="search_reset_filters">Reset filters</string>
+    <string name="search_ok">OK</string>
+    <string name="search_cancel">Cancel</string>
+    <string name="search_cd_type_filter">File type filter</string>
+    <string name="search_cd_period_filter">Date filter</string>
+    <plurals name="search_result_count">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+</resources>

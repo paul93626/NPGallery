@@ -6,23 +6,35 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
@@ -32,37 +44,58 @@ import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.ViewColumn
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.np.gallery.R
+import com.np.gallery.data.SearchMediaType
+import com.np.gallery.data.SearchPeriod
 import com.np.gallery.model.MediaItem
 import com.np.gallery.model.ViewMode
 import com.np.gallery.ui.ClipboardState
 import com.np.gallery.ui.GalleryViewModel
+import java.text.DateFormat
+import java.util.Date
+import java.util.TimeZone
 
 // 상단 바: 피커 모드 / 다중 선택 / 이동·복사 대기 / 평상시 중 하나를 표시
 @Composable
@@ -176,7 +209,13 @@ private fun GalleryPickerTopBar(
         },
         actions = {
             // 검색 버튼
-            IconButton(onClick = { state.showSearchBar = !state.showSearchBar }) {
+            IconButton(onClick = {
+                state.showSearchBar = !state.showSearchBar
+                if (!state.showSearchBar) {
+                    vm.setQuery("")
+                    vm.resetSearchFilter()
+                }
+            }) {
                 Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search))
             }
 
@@ -255,7 +294,10 @@ private fun GalleryDefaultTopBar(
             // 검색창 토글
             IconButton(onClick = {
                 state.showSearchBar = !state.showSearchBar
-                if (!state.showSearchBar) vm.setQuery("")
+                if (!state.showSearchBar) {
+                    vm.setQuery("")
+                    vm.resetSearchFilter()
+                }
             }) {
                 Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search))
             }
@@ -479,32 +521,285 @@ private fun GalleryDefaultTopBar(
 @Composable
 internal fun ColumnScope.GallerySearchBar(vm: GalleryViewModel, state: GalleryScreenState) {
     val query by vm.query.collectAsState()
+    // 뒤로 가기(GalleryScreen) 등 어떤 경로로 닫혀도 필터가 남지 않게
+    LaunchedEffect(state.showSearchBar) {
+        if (!state.showSearchBar) vm.resetSearchFilter()
+    }
     AnimatedVisibility(
         visible = state.showSearchBar,
         enter = expandVertically(),
         exit = shrinkVertically()
     ) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { vm.setQuery(it) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            placeholder = { Text(stringResource(R.string.gallery_search_placeholder)) },
-            singleLine = true,
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search)) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { vm.setQuery("") }) {
-                        Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.gallery_cd_clear))
+        Column {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { vm.setQuery(it) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                placeholder = { Text(stringResource(R.string.gallery_search_placeholder)) },
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search)) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { vm.setQuery("") }) {
+                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.gallery_cd_clear))
+                        }
                     }
-                }
-            },
-            shape = RoundedCornerShape(24.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                },
+                shape = RoundedCornerShape(24.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                )
             )
+            SearchFilterChips(vm = vm, query = query)
+        }
+    }
+}
+
+// 검색창 아래 필터 칩 3줄: 종류 / 기간 / 폴더 + 결과 수·초기화 (검색창이 열려 있을 때만 구성됨)
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchFilterChips(vm: GalleryViewModel, query: String) {
+    val filter by vm.searchFilter.collectAsState()
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showFolderPicker by remember { mutableStateOf(false) }
+    val chipColors = FilterChipDefaults.filterChipColors(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+    )
+
+    // 1. 종류
+    val typeDesc = stringResource(R.string.search_cd_type_filter)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp)
+            .semantics { contentDescription = typeDesc }
+    ) {
+        listOf(
+            SearchMediaType.ALL to R.string.search_type_all,
+            SearchMediaType.PHOTO to R.string.search_type_photo,
+            SearchMediaType.VIDEO to R.string.search_type_video
+        ).forEach { (type, label) ->
+            FilterChip(
+                selected = filter.type == type,
+                onClick = { vm.setSearchType(type) },
+                label = { Text(stringResource(label)) },
+                shape = CircleShape,
+                colors = chipColors
+            )
+        }
+    }
+
+    // 2. 기간 (직접 선택은 날짜 범위 다이얼로그, 고른 뒤에는 칩에 범위 표시)
+    val periodDesc = stringResource(R.string.search_cd_period_filter)
+    // 피커 값은 UTC 자정이라 UTC로 포맷해야 날짜가 하루 밀리지 않는다
+    val rangeFormat = remember { DateFormat.getDateInstance(DateFormat.SHORT).apply { timeZone = TimeZone.getTimeZone("UTC") } }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp)
+            .semantics { contentDescription = periodDesc }
+    ) {
+        listOf(
+            SearchPeriod.ALL to R.string.search_period_all,
+            SearchPeriod.TODAY to R.string.search_period_today,
+            SearchPeriod.THIS_MONTH to R.string.search_period_this_month,
+            SearchPeriod.THIS_YEAR to R.string.search_period_this_year
+        ).forEach { (period, label) ->
+            FilterChip(
+                selected = filter.period == period,
+                onClick = { vm.setSearchPeriod(period) },
+                label = { Text(stringResource(label)) },
+                shape = CircleShape,
+                colors = chipColors
+            )
+        }
+        val start = filter.customStartUtcMillis
+        val customLabel = if (filter.period == SearchPeriod.CUSTOM && start != null) {
+            stringResource(R.string.search_period_range, rangeFormat.format(Date(start)), rangeFormat.format(Date(filter.customEndUtcMillis ?: start)))
+        } else {
+            stringResource(R.string.search_period_custom)
+        }
+        FilterChip(
+            selected = filter.period == SearchPeriod.CUSTOM,
+            onClick = { showDatePicker = true },
+            label = { Text(customLabel) },
+            leadingIcon = { Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+            shape = CircleShape,
+            colors = chipColors
         )
     }
+
+    // 3. 폴더 + 결과 수 / 초기화
+    val folderPath = filter.folderPath
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+    ) {
+        FilterChip(
+            selected = folderPath != null,
+            onClick = { showFolderPicker = true },
+            label = {
+                Text(
+                    folderPath?.let { vm.albumTitle(it) } ?: stringResource(R.string.search_folder),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+            shape = CircleShape,
+            colors = chipColors,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        val filterActive = !filter.isDefault
+        if (filterActive || query.isNotBlank()) {
+            // 결과 수는 필터/검색 중일 때만 구독
+            val results by vm.visibleItems.collectAsState()
+            Text(
+                pluralStringResource(R.plurals.search_result_count, results.size, results.size),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+        if (filterActive) {
+            TextButton(onClick = { vm.resetSearchFilter() }) {
+                Text(stringResource(R.string.search_reset_filters))
+            }
+        }
+    }
+
+    if (showDatePicker) {
+        SearchDateRangeDialog(
+            initialStart = filter.customStartUtcMillis,
+            initialEnd = filter.customEndUtcMillis,
+            onDismiss = { showDatePicker = false },
+            onConfirm = { s, e ->
+                vm.setSearchCustomRange(s, e)
+                showDatePicker = false
+            }
+        )
+    }
+    if (showFolderPicker) {
+        SearchFolderDialog(
+            vm = vm,
+            selected = folderPath,
+            onDismiss = { showFolderPicker = false },
+            onSelect = {
+                vm.setSearchFolder(it)
+                showFolderPicker = false
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchDateRangeDialog(
+    initialStart: Long?,
+    initialEnd: Long?,
+    onDismiss: () -> Unit,
+    onConfirm: (Long, Long?) -> Unit
+) {
+    val pickerState = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = initialStart,
+        initialSelectedEndDateMillis = initialEnd
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = { pickerState.selectedStartDateMillis?.let { onConfirm(it, pickerState.selectedEndDateMillis) } },
+                enabled = pickerState.selectedStartDateMillis != null
+            ) { Text(stringResource(R.string.search_ok)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.search_cancel)) }
+        }
+    ) {
+        DateRangePicker(
+            state = pickerState,
+            title = {
+                Text(
+                    stringResource(R.string.search_period_dialog_title),
+                    modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)
+                )
+            },
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+// 미디어가 있는 폴더 목록 (Album.folderPath = 폴더 절대경로로 식별; 이름은 겹칠 수 있음)
+@Composable
+private fun SearchFolderDialog(
+    vm: GalleryViewModel,
+    selected: String?,
+    onDismiss: () -> Unit,
+    onSelect: (String?) -> Unit
+) {
+    val albums by vm.albums.collectAsState()
+    val folders = remember(albums) {
+        albums.filter { it.folderPath.isNotBlank() && it.count > 0 }
+            .distinctBy { it.folderPath }
+            .sortedBy { it.name.lowercase() }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.search_folder_dialog_title)) },
+        text = {
+            if (folders.isEmpty()) {
+                Text(stringResource(R.string.search_folder_empty))
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                    items(folders, key = { it.folderPath }) { album ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .selectable(
+                                    selected = album.folderPath == selected,
+                                    role = Role.RadioButton,
+                                    onClick = { onSelect(album.folderPath) }
+                                )
+                                .padding(vertical = 4.dp)
+                        ) {
+                            RadioButton(selected = album.folderPath == selected, onClick = null)
+                            Column(modifier = Modifier.padding(start = 12.dp)) {
+                                Text(album.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    album.folderPath,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.search_cancel)) }
+        },
+        dismissButton = {
+            if (selected != null) {
+                TextButton(onClick = { onSelect(null) }) { Text(stringResource(R.string.search_folder_clear)) }
+            }
+        }
+    )
 }

@@ -177,13 +177,14 @@ internal fun GalleryMediaGrid(
 @Composable
 internal fun GalleryEmptyState(vm: GalleryViewModel) {
     val query by vm.query.collectAsState()
+    val searchFilter by vm.searchFilter.collectAsState()
     val hasBackground = rememberHasAppBackground(vm)
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
         Text(
-            if (query.isNotBlank()) stringResource(R.string.no_search_results) else stringResource(R.string.gallery_no_media_to_show),
+            if (query.isNotBlank() || !searchFilter.isDefault) stringResource(R.string.no_search_results) else stringResource(R.string.gallery_no_media_to_show),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.readableOverBackground(hasBackground)
