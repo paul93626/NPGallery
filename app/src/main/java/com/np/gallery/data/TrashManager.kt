@@ -220,8 +220,9 @@ class TrashManager(private val context: Context) {
     /**
      * 미디어 파일들을 휴지통으로 이동합니다.
      * 항목별 상세 성공/실패 결과를 담은 TrashBatchResult를 반환합니다.
+     * [control]이 취소되면 다음 파일을 시작하기 전에 멈춘다(시작하지 않은 항목은 결과에 없음, 처리된 항목은 manifest에 저장).
      */
-    suspend fun moveToTrash(items: List<MediaItem>): TrashBatchResult = withContext(Dispatchers.IO) {
+    suspend fun moveToTrash(items: List<MediaItem>, control: OperationControl? = null): TrashBatchResult = withContext(Dispatchers.IO) {
         if (items.isEmpty()) return@withContext TrashBatchResult(emptyList())
 
         manifestMutex.withLock {
@@ -230,7 +231,7 @@ class TrashManager(private val context: Context) {
             val resolver = context.contentResolver
             if (!trashDir.exists()) trashDir.mkdirs()
 
-            for (item in items) {
+            for (item in items.cancellable(control)) {
                 val itemUuid = UUID.randomUUID().toString()
                 val srcFile = resolveSourceFile(item)
 
@@ -563,7 +564,7 @@ class TrashManager(private val context: Context) {
      * 휴지통 항목들을 원래 위치로 복원합니다.
      * 실제 물리 파일 이동이 성공한 항목만 manifest에서 제거합니다.
      */
-    suspend fun restoreFromTrash(items: List<TrashItem>): Int = withContext(Dispatchers.IO) {
+    suspend fun restoreFromTrash(items: List<TrashItem>, control: OperationControl? = null): Int = withContext(Dispatchers.IO) {
         if (items.isEmpty()) return@withContext 0
 
         manifestMutex.withLock {
@@ -576,7 +577,7 @@ class TrashManager(private val context: Context) {
             var restoredCount = 0
             val restoredPaths = mutableListOf<String>()
 
-            for (item in items) {
+            for (item in items.cancellable(control)) {
                 val trashFile = File(item.trashPath)
                 if (!trashFile.exists()) {
                     currentList.removeAll { it.uuid == item.uuid }
@@ -644,6 +645,21 @@ class TrashManager(private val context: Context) {
             saveManifestLocked(currentList)
             restoredCount
         }
+    }
+
+    /**
+     * 되돌리기: [moveToTrash]가 돌려준 휴지통 경로(trashPath)로 manifest 항목을 찾아 원래 위치로 복원한다.
+     * 그 사이 휴지통에서 사라진(영구 삭제·만료) 항목은 건너뛴다.
+     */
+    suspend fun restoreByTrashPaths(trashPaths: Collection<String>, control: OperationControl? = null): Int {
+        if (trashPaths.isEmpty()) return 0
+        val wanted = trashPaths.toSet()
+        val items = withContext(Dispatchers.IO) {
+            manifestMutex.withLock {
+                try { loadManifestLocked() } catch (_: Exception) { emptyList() }
+            }
+        }.filter { it.trashPath in wanted }
+        return restoreFromTrash(items, control)
     }
 
     /**

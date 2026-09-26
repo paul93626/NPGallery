@@ -14,11 +14,23 @@ import androidx.lifecycle.viewModelScope
 import com.np.gallery.R
 import com.np.gallery.data.FavoritesStore
 import com.np.gallery.data.MediaRepository
+import com.np.gallery.data.OperationControl
+import com.np.gallery.data.OperationKind
+import com.np.gallery.data.OperationProgress
+import com.np.gallery.data.PROGRESS_SHOW_DELAY_MS
+import com.np.gallery.data.UndoOutcome
+import com.np.gallery.data.UndoRecord
+import com.np.gallery.data.UndoRecords
+import com.np.gallery.data.countFilesInFolders
+import com.np.gallery.data.planMoveBack
+import com.np.gallery.data.shouldTrackProgress
 import com.np.gallery.model.Album
 import com.np.gallery.model.AlbumViewMode
+import com.np.gallery.model.BatchOperationResult
 import com.np.gallery.model.MediaConstants
 import com.np.gallery.model.MediaItem
 import com.np.gallery.model.PendingDeleteOperation
+import com.np.gallery.model.TrashBatchResult
 import com.np.gallery.model.FolderSortOrder
 import com.np.gallery.model.CustomPalette
 import com.np.gallery.model.SortOrder
@@ -56,6 +68,21 @@ data class ClipboardState(
 ) {
     val totalCount: Int get() = mediaItems.size + folderPaths.size
 }
+
+/**
+ * 작업 결과 스낵바 1회성 이벤트 (id로 구분).
+ * [kind]가 MOVE/COPY/TRASH면 작업 결과("N개 이동됨" + 되돌리기), UNDO면 되돌리기 결과.
+ * [cancelled]면 [total]개 중 [count]개만 처리하고 취소됨. [skipped]는 되돌리기에서 건너뛴 수.
+ */
+data class OperationSnackbar(
+    val id: Long,
+    val kind: OperationKind,
+    val count: Int,
+    val total: Int = count,
+    val cancelled: Boolean = false,
+    val skipped: Int = 0,
+    val canUndo: Boolean = false
+)
 
 // 갤러리 화면 상태/액션 담당
 class GalleryViewModel(application: Application) : AndroidViewModel(application) {
@@ -190,6 +217,23 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private val _clipboard = MutableStateFlow<ClipboardState?>(null)
     val clipboard: StateFlow<ClipboardState?> = _clipboard.asStateFlow()
 
+    // --- 여러 항목 작업의 진행률/취소 + 되돌리기 스낵바 (ui/components/OperationFeedbackHost가 표시) ---
+    // 5개 미만이거나 300ms 안에 끝나는 작업은 null 그대로(깜빡임 방지)
+    private val _operationProgress = MutableStateFlow<OperationProgress?>(null)
+    val operationProgress: StateFlow<OperationProgress?> = _operationProgress.asStateFlow()
+
+    private val _operationSnackbar = MutableStateFlow<OperationSnackbar?>(null)
+    val operationSnackbar: StateFlow<OperationSnackbar?> = _operationSnackbar.asStateFlow()
+
+    private val progressLock = Any()
+    // 진행 카드를 차지한 작업. 동시에 두 번째 작업이 돌면 그 작업은 표시/취소 없이 조용히 진행한다.
+    @Volatile private var activeControl: OperationControl? = null
+    // 가장 최근 작업의 되돌리기 기록(하나만). 스낵바가 닫히거나 다른 작업이 시작되면 버린다.
+    @Volatile private var lastUndo: UndoRecord? = null
+    private val snackbarIds = AtomicLong(0L)
+    // 시스템 휴지통은 사용자가 승인 창에서 확인해야 확정되므로, 승인될 때 스낵바를 띄우려고 (작업 id, Uri) 보관
+    @Volatile private var pendingSystemTrash: Pair<String, List<Uri>>? = null
+
     // --- '모든 파일 접근'(MANAGE_EXTERNAL_STORAGE) 권한: 필요한 기능을 쓸 때만 요청 ---
     // 보기·공유·삭제·휴지통은 이 권한 없이 동작한다(Android 11+는 시스템 확인 창 사용).
     // 파일/폴더를 직접 옮기거나 이름을 바꾸거나 .nomedia를 만드는 기능만 이 권한이 필요하다.
@@ -236,6 +280,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         val op = _pendingDeleteOp.value
         if (op == null || op.id != operationId) return
         _pendingDeleteOp.value = null // 즉시 폐기
+        // 선택 항목을 시스템 휴지통으로 보낸 요청이 승인됨 → 되돌리기 스낵바
+        val systemTrashed = pendingSystemTrash?.takeIf { it.first == operationId }?.second
+        pendingSystemTrash = null
+        if (systemTrashed != null && systemTrashed.isNotEmpty()) {
+            postOperationResult(OperationKind.TRASH, UndoRecord.SystemTrash(systemTrashed), systemTrashed.size, systemTrashed.size, cancelled = false)
+        }
         val folders = op.folderPaths
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -262,6 +312,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         if (op != null && op.id == operationId) {
             _pendingDeleteOp.value = null // 즉시 폐기
         }
+        if (pendingSystemTrash?.first == operationId) pendingSystemTrash = null
         _isDeleteInProgress.value = false
         load()
         refreshCurrentExplorer()
@@ -272,6 +323,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         if (op != null && op.id == operationId) {
             _pendingDeleteOp.value = null
         }
+        if (pendingSystemTrash?.first == operationId) pendingSystemTrash = null
         _isDeleteInProgress.value = false
     }
 
@@ -796,10 +848,15 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     // 폴더 이름 변경
     fun renameFolder(folderPath: String, newName: String, onResult: (Boolean, String) -> Unit) {
         if (!requireAllFilesAccess(str(R.string.core_feature_rename_folder))) return
+        clearUndo()
         viewModelScope.launch {
             _isLoading.value = true
             try {
-                val result = repository.renameFolder(folderPath, newName)
+                // 같은 볼륨이면 rename 한 번이라 진행 카드가 뜨지 않고, 복사 폴백일 때만 파일 단위 진행·취소가 보인다
+                val fileCount = withContext(Dispatchers.IO) { countFilesInFolders(listOf(folderPath)) }
+                val result = runTracked(OperationKind.RENAME, fileCount) { control ->
+                    repository.renameFolder(folderPath, newName, control)
+                }
                 result.fold(
                     onSuccess = { newPath ->
                         clearSelection()
@@ -882,52 +939,66 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             onDone(0)
             return
         }
+        clearUndo()
         viewModelScope.launch {
             _isLoading.value = true
             try {
                 var count = 0
-                if (state.op == ClipboardOp.MOVE) {
-                    if (state.mediaItems.isNotEmpty()) {
-                        val actualMoveItems = state.mediaItems.filter { item ->
-                            val p = File(item.fullPath).parentFile
-                            p == null || p.absolutePath != targetDir.absolutePath
-                        }
-                        if (actualMoveItems.isNotEmpty()) {
-                            val moveResult = repository.moveMediaItems(actualMoveItems, targetDir)
-                            favoritesStore.onItemsMoved(moveResult)
-                            val movedCount = moveResult.successCount
+                val isMove = state.op == ClipboardOp.MOVE
+                // 이동은 이미 대상 폴더에 있는 항목을 뺀다 (복사는 같은 폴더에도 _1 사본을 만든다)
+                val mediaTargets = if (!isMove) state.mediaItems else state.mediaItems.filter { item ->
+                    val p = File(item.fullPath).parentFile
+                    p == null || p.absolutePath != targetDir.absolutePath
+                }
+                val folderTargets = if (!isMove) state.folderPaths else state.folderPaths.filter { path ->
+                    val f = File(path)
+                    f.parentFile?.absolutePath != targetDir.absolutePath && f.absolutePath != targetDir.absolutePath
+                }
+                // 진행률 분모: 미디어 수 + 폴더 안 파일 수
+                val folderFiles = if (folderTargets.isEmpty()) 0 else withContext(Dispatchers.IO) { countFilesInFolders(folderTargets) }
+                val requested = mediaTargets.size + folderTargets.size
+                var undo: UndoRecord? = null
+                var stoppedEarly = false
+                runTracked(if (isMove) OperationKind.MOVE else OperationKind.COPY, mediaTargets.size + folderFiles) { control ->
+                    if (isMove) {
+                        var moveResult: BatchOperationResult<MediaItem>? = null
+                        var folderResult: BatchOperationResult<String>? = null
+                        if (mediaTargets.isNotEmpty()) {
+                            val r = repository.moveMediaItems(mediaTargets, targetDir, control)
+                            moveResult = r
+                            favoritesStore.onItemsMoved(r)
+                            val movedCount = r.successCount
                             count += movedCount
                             if (movedCount > 0) {
-                                val movedIds = moveResult.successfulItems.map { it.id }.toSet()
-                                val movedPaths = moveResult.successfulItems.map { it.fullPath }.filter { it.isNotBlank() }.toSet()
+                                val movedIds = r.successfulItems.map { it.id }.toSet()
+                                val movedPaths = r.successfulItems.map { it.fullPath }.filter { it.isNotBlank() }.toSet()
                                 _items.update { cur -> cur.filterNot { it.id in movedIds || it.fullPath in movedPaths } }
                                 currentViewerItems.update { list -> list?.filterNot { it.id in movedIds || it.fullPath in movedPaths } }
                                 movedIds.forEach { explorerMediaCache.remove(it) }
                             }
                         }
-                    }
-                    if (state.folderPaths.isNotEmpty()) {
-                        val actualMoveFolders = state.folderPaths.filter { path ->
-                            val f = File(path)
-                            f.parentFile?.absolutePath != targetDir.absolutePath && f.absolutePath != targetDir.absolutePath
-                        }
-                        if (actualMoveFolders.isNotEmpty()) {
-                            val folderResult = repository.moveFolders(actualMoveFolders, targetDir)
-                            for (r in folderResult.results) {
+                        if (folderTargets.isNotEmpty() && !control.isCancelled) {
+                            val fr = repository.moveFolders(folderTargets, targetDir, control)
+                            folderResult = fr
+                            for (r in fr.results) {
                                 val target = r.targetPath
                                 if (r.isSuccess && target != null) favoritesStore.onFolderMoved(File(r.item).absolutePath, target)
                             }
-                            count += folderResult.successCount
+                            count += fr.successCount
                         }
+                        undo = UndoRecords.forMove(moveResult, folderResult)
+                    } else {
+                        val copyResult = if (mediaTargets.isNotEmpty()) repository.copyMediaItems(mediaTargets, targetDir, control) else null
+                        count += copyResult?.successCount ?: 0
+                        val folderCopy = if (folderTargets.isNotEmpty() && !control.isCancelled) {
+                            repository.copyFoldersDetailed(folderTargets, targetDir, control)
+                        } else null
+                        count += folderCopy?.successCount ?: 0
+                        undo = UndoRecords.forCopy(copyResult, folderCopy)
                     }
-                } else {
-                    if (state.mediaItems.isNotEmpty()) {
-                        count += repository.copyMediaItems(state.mediaItems, targetDir).successCount
-                    }
-                    if (state.folderPaths.isNotEmpty()) {
-                        count += repository.copyFolders(state.folderPaths, targetDir)
-                    }
+                    stoppedEarly = control.stoppedEarly
                 }
+                postOperationResult(if (isMove) OperationKind.MOVE else OperationKind.COPY, undo, count, requested, stoppedEarly)
                 _clipboard.value = null
                 load()
                 refreshCurrentExplorer()
@@ -996,6 +1067,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         if (ids.isEmpty() && folderPaths.isEmpty()) return
         if (_isDeleteInProgress.value || _pendingDeleteOp.value != null) return
         val targetItems = getSelectedMediaItems()
+        clearUndo()
 
         // 1. Optimistic UI: 화면에서 0ms 즉시 제거 & 선택 해제
         if (ids.isNotEmpty()) {
@@ -1037,44 +1109,57 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     }
                     val sender = repository.createTrashRequest(uris, trash = true)
                     if (sender != null) {
-                        _pendingDeleteOp.value = PendingDeleteOperation(
+                        val trashOp = PendingDeleteOperation(
                             uris = uris,
                             folderPaths = folderPaths,
                             mediaItems = allTargetItems,
                             isTrash = true,
                             intentSender = sender
                         )
+                        // 승인되면(onDeleteConfirmed) 되돌리기 스낵바를 띄운다
+                        pendingSystemTrash = trashOp.id to uris
+                        _pendingDeleteOp.value = trashOp
                         return@launch
                     }
                     load()
                     refreshCurrentExplorer()
                 } else if (trashEnabled.value) {
                     var totalFailures = 0
-                    for (path in folderPaths) {
+                    // 폴더 안 미디어를 먼저 모아 전체 개수로 진행률을 낸다
+                    val folderMedia = folderPaths.mapNotNull { path ->
                         val dir = File(path)
-                        if (dir.exists() && dir.isDirectory) {
-                            val files = dir.walkTopDown().filter { it.isFile && MediaConstants.isSupported(it.extension) }.toList()
+                        if (!dir.exists() || !dir.isDirectory) return@mapNotNull null
+                        val files = dir.walkTopDown().filter { it.isFile && MediaConstants.isSupported(it.extension) }.toList()
+                        dir to files.map { file ->
+                            MediaItem(
+                                id = com.np.gallery.model.syntheticMediaId(file.absolutePath),
+                                uri = Uri.fromFile(file),
+                                displayName = file.name,
+                                dateTaken = file.lastModified(),
+                                dateModified = file.lastModified() / 1000,
+                                width = 0, height = 0,
+                                size = file.length(),
+                                bucketName = dir.name,
+                                mimeType = MediaConstants.getMimeType(file.extension),
+                                isVideo = MediaConstants.isVideo(file.extension),
+                                orientation = 0,
+                                fullPath = file.absolutePath,
+                                relativePath = dir.name
+                            )
+                        }
+                    }
+                    val total = allTargetItems.size + folderMedia.sumOf { it.second.size }
+                    val batches = mutableListOf<TrashBatchResult>()
+                    var stoppedEarly = false
+                    runTracked(OperationKind.TRASH, total) { control ->
+                        for ((dir, mediaItems) in folderMedia) {
+                            if (control.isCancelled) break
                             var allFolderFilesSucceeded = true
-                            if (files.isNotEmpty()) {
-                                val mediaItems = files.map { file ->
-                                    MediaItem(
-                                        id = com.np.gallery.model.syntheticMediaId(file.absolutePath),
-                                        uri = Uri.fromFile(file),
-                                        displayName = file.name,
-                                        dateTaken = file.lastModified(),
-                                        dateModified = file.lastModified() / 1000,
-                                        width = 0, height = 0,
-                                        size = file.length(),
-                                        bucketName = dir.name,
-                                        mimeType = MediaConstants.getMimeType(file.extension),
-                                        isVideo = MediaConstants.isVideo(file.extension),
-                                        orientation = 0,
-                                        fullPath = file.absolutePath,
-                                        relativePath = dir.name
-                                    )
-                                }
-                                val trashResult = trashManager.moveToTrash(mediaItems)
-                                if (!trashResult.isAllSuccess) {
+                            if (mediaItems.isNotEmpty()) {
+                                val trashResult = trashManager.moveToTrash(mediaItems, control)
+                                batches += trashResult
+                                // 취소로 일부만 처리했으면 폴더는 남긴다
+                                if (!trashResult.isAllSuccess || trashResult.results.size < mediaItems.size) {
                                     allFolderFilesSucceeded = false
                                     totalFailures += trashResult.failureCount
                                 }
@@ -1085,14 +1170,23 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                                 deleteEmptyDirectoriesBottomUp(dir)
                             }
                         }
-                    }
 
-                    if (allTargetItems.isNotEmpty()) {
-                        val batchResult = trashManager.moveToTrash(allTargetItems)
-                        if (!batchResult.isAllSuccess) {
-                            totalFailures += batchResult.failureCount
+                        if (allTargetItems.isNotEmpty() && !control.isCancelled) {
+                            val batchResult = trashManager.moveToTrash(allTargetItems, control)
+                            batches += batchResult
+                            if (!batchResult.isAllSuccess) {
+                                totalFailures += batchResult.failureCount
+                            }
                         }
+                        stoppedEarly = control.stoppedEarly
                     }
+                    postOperationResult(
+                        OperationKind.TRASH,
+                        UndoRecords.forAppTrash(batches),
+                        batches.sumOf { it.successCount },
+                        total,
+                        stoppedEarly
+                    )
 
                     if (totalFailures > 0) {
                         withContext(Dispatchers.Main) {
@@ -1224,10 +1318,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             onDone(0)
             return
         }
+        clearUndo()
         viewModelScope.launch {
             _isLoading.value = true
             try {
-                val moveResult = repository.moveMediaItems(selectedMedia, targetDir)
+                var stoppedEarly = false
+                val moveResult = runTracked(OperationKind.MOVE, selectedMedia.size) { control ->
+                    repository.moveMediaItems(selectedMedia, targetDir, control).also { stoppedEarly = control.stoppedEarly }
+                }
                 favoritesStore.onItemsMoved(moveResult)
                 val movedCount = moveResult.successCount
                 val movedIds = moveResult.successfulItems.map { it.id }.toSet()
@@ -1235,6 +1333,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 currentViewerItems.update { list -> list?.filterNot { it.id in movedIds } }
                 movedIds.forEach { explorerMediaCache.remove(it) }
                 _selection.update { cur -> cur - movedIds }
+                postOperationResult(OperationKind.MOVE, UndoRecords.forMove(moveResult, null), movedCount, selectedMedia.size, stoppedEarly)
                 load()
                 onDone(movedCount)
             } finally {
@@ -1251,11 +1350,16 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             onDone(0)
             return
         }
+        clearUndo()
         viewModelScope.launch {
             _isLoading.value = true
             try {
-                val copyResult = repository.copyMediaItems(selectedMedia, targetDir)
+                var stoppedEarly = false
+                val copyResult = runTracked(OperationKind.COPY, selectedMedia.size) { control ->
+                    repository.copyMediaItems(selectedMedia, targetDir, control).also { stoppedEarly = control.stoppedEarly }
+                }
                 clearSelection()
+                postOperationResult(OperationKind.COPY, UndoRecords.forCopy(copyResult, null), copyResult.successCount, selectedMedia.size, stoppedEarly)
                 load()
                 onDone(copyResult.successCount)
             } finally {
@@ -1267,6 +1371,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     // 새 앨범(폴더) 생성 및 선택 항목 이동
     fun createNewAlbum(targetDir: File, moveSelected: Boolean, onDone: (Boolean) -> Unit) {
         if (!requireAllFilesAccess(str(if (moveSelected) R.string.core_feature_move_to_new_folder else R.string.core_feature_create_folder))) return
+        if (moveSelected) clearUndo()
         viewModelScope.launch {
             _isLoading.value = true
             try {
@@ -1276,13 +1381,17 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 if (moveSelected && _selection.value.isNotEmpty()) {
                     val selectedMedia = getSelectedMediaItems()
                     if (selectedMedia.isNotEmpty()) {
-                        val moveResult = repository.moveMediaItems(selectedMedia, targetDir)
+                        var stoppedEarly = false
+                        val moveResult = runTracked(OperationKind.MOVE, selectedMedia.size) { control ->
+                            repository.moveMediaItems(selectedMedia, targetDir, control).also { stoppedEarly = control.stoppedEarly }
+                        }
                         favoritesStore.onItemsMoved(moveResult)
                         val movedIds = moveResult.successfulItems.map { it.id }.toSet()
                         _items.update { cur -> cur.filterNot { it.id in movedIds } }
                         currentViewerItems.update { list -> list?.filterNot { it.id in movedIds } }
                         movedIds.forEach { explorerMediaCache.remove(it) }
                         _selection.update { cur -> cur - movedIds }
+                        postOperationResult(OperationKind.MOVE, UndoRecords.forMove(moveResult, null), moveResult.successCount, selectedMedia.size, stoppedEarly)
                     }
                     if (_selection.value.isEmpty()) {
                         clearSelection()
@@ -1355,6 +1464,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         val item = allKnown[id] ?: return
 
         if (_isDeleteInProgress.value || _pendingDeleteOp.value != null) return
+        clearUndo()
 
         // 1. Optimistic UI: 화면에서 0ms 즉시 제거
         val path = item.fullPath
@@ -1494,11 +1604,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         items: List<com.np.gallery.data.TrashItem>,
         createSender: (List<Uri>) -> IntentSender?
     ) {
+        requestSystemApproval(items.map { Uri.parse(it.trashPath) }, createSender)
+    }
+
+    private fun requestSystemApproval(uris: List<Uri>, createSender: (List<Uri>) -> IntentSender?) {
         if (_isDeleteInProgress.value || _pendingDeleteOp.value != null) {
             showToast(str(R.string.core_retry_after_current_task))
             return
         }
-        val uris = items.map { Uri.parse(it.trashPath) }
         val sender = try { createSender(uris) } catch (_: Exception) { null }
         if (sender == null) {
             showToast(str(R.string.core_system_trash_failed))
@@ -1510,6 +1623,158 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             isTrash = true,
             intentSender = sender
         )
+    }
+
+    // =============================================================================================
+    // 여러 항목 작업: 진행률/취소, 되돌리기
+    // =============================================================================================
+
+    /** 진행 중인 작업을 취소한다. 처리 중인 파일은 끝까지 안전하게 마치고, 다음 파일부터 시작하지 않는다. */
+    fun cancelOperation() {
+        val control = activeControl ?: return
+        control.cancel()
+        synchronized(progressLock) {
+            if (activeControl === control) _operationProgress.update { it?.copy(cancelling = true) }
+        }
+    }
+
+    /** 스낵바가 시간 초과·닫힘으로 사라짐 → 되돌리기 기회도 끝. */
+    fun dismissOperationSnackbar(snackbarId: Long) {
+        if (_operationSnackbar.value?.id != snackbarId) return
+        _operationSnackbar.value = null
+        lastUndo = null
+    }
+
+    /** 스낵바의 '되돌리기'. 가장 최근 작업만 되돌린다. */
+    fun undoLastOperation(snackbarId: Long) {
+        if (_operationSnackbar.value?.id != snackbarId) return
+        val record = lastUndo
+        lastUndo = null
+        _operationSnackbar.value = null
+        if (record == null) return
+        if (record is UndoRecord.SystemTrash) {
+            // '모든 파일 접근' 없이 보낸 시스템 휴지통 → 복원도 시스템 승인 창을 거친다
+            requestSystemApproval(record.uris) { uris -> repository.createTrashRequest(uris, trash = false) }
+            return
+        }
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val total = withContext(Dispatchers.IO) { undoWorkSize(record) }
+                var stoppedEarly = false
+                val outcome = runTracked(OperationKind.UNDO, total) { control ->
+                    performUndo(record, control).also { stoppedEarly = control.stoppedEarly }
+                }
+                _operationSnackbar.value = OperationSnackbar(
+                    id = snackbarIds.incrementAndGet(),
+                    kind = OperationKind.UNDO,
+                    count = outcome.restored,
+                    total = record.count,
+                    cancelled = stoppedEarly,
+                    skipped = outcome.skipped
+                )
+                if (record is UndoRecord.AppTrash) loadTrash()
+                load()
+                refreshCurrentExplorer()
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    private fun undoWorkSize(record: UndoRecord): Int = when (record) {
+        is UndoRecord.Move -> record.files.size + countFilesInFolders(record.folders.map { it.currentPath })
+        is UndoRecord.Copy -> record.files.size + record.folders.sumOf { it.createdFiles.size }
+        else -> record.count
+    }
+
+    private suspend fun performUndo(record: UndoRecord, control: OperationControl): UndoOutcome = when (record) {
+        is UndoRecord.Move -> {
+            val plan = withContext(Dispatchers.IO) { planMoveBack(record) { File(it).exists() } }
+            val fileResult = repository.moveFilesBack(plan.files, control)
+            // 결과 항목 fullPath=이동 후 경로, targetPath=원래 경로 → 즐겨찾기가 원래 경로로 돌아온다
+            favoritesStore.onItemsMoved(fileResult)
+            val folderResult = if (plan.folders.isNotEmpty() && !control.isCancelled) repository.moveFoldersBack(plan.folders, control) else null
+            folderResult?.results?.forEach { r ->
+                val target = r.targetPath
+                if (r.isSuccess && target != null) favoritesStore.onFolderMoved(File(r.item).absolutePath, target)
+            }
+            val restored = fileResult.successCount + (folderResult?.successCount ?: 0)
+            val processed = fileResult.results.size + (folderResult?.results?.size ?: 0)
+            UndoOutcome(restored, plan.skipped + (processed - restored))
+        }
+        is UndoRecord.Copy -> {
+            val files = repository.deleteCreatedCopies(record.files, control)
+            val folders = if (record.folders.isNotEmpty() && !control.isCancelled) repository.deleteCopiedFolders(record.folders, control) else 0
+            val restored = files + folders
+            UndoOutcome(restored, if (control.isCancelled) 0 else record.count - restored)
+        }
+        is UndoRecord.AppTrash -> {
+            val restored = trashManager.restoreByTrashPaths(record.trashPaths, control)
+            UndoOutcome(restored, if (control.isCancelled) 0 else record.count - restored)
+        }
+        is UndoRecord.SystemTrash -> UndoOutcome(0, record.count) // undoLastOperation에서 승인 흐름으로 처리
+    }
+
+    /** 새 작업이 시작되면 이전 작업의 되돌리기는 사라진다. */
+    private fun clearUndo() {
+        lastUndo = null
+        _operationSnackbar.value = null
+    }
+
+    /** 작업 결과 스낵바를 띄우고 되돌리기 기록을 교체한다. 처리한 것이 없고 취소도 아니면 띄우지 않는다. */
+    private fun postOperationResult(kind: OperationKind, record: UndoRecord?, count: Int, total: Int, cancelled: Boolean) {
+        if (count <= 0 && !cancelled) return
+        lastUndo = record
+        _operationSnackbar.value = OperationSnackbar(
+            id = snackbarIds.incrementAndGet(),
+            kind = kind,
+            count = count,
+            total = total,
+            cancelled = cancelled,
+            canUndo = record != null
+        )
+    }
+
+    /**
+     * [block]을 진행률·취소 가능한 작업으로 실행한다.
+     * 항목이 [com.np.gallery.data.PROGRESS_MIN_ITEMS]개 미만이거나 [PROGRESS_SHOW_DELAY_MS] 안에 끝나면 진행 카드를 띄우지 않는다.
+     * 이미 다른 작업이 진행 카드를 쓰고 있으면 이 작업은 표시 없이 진행한다.
+     */
+    private suspend fun <R> runTracked(kind: OperationKind, total: Int, block: suspend (OperationControl) -> R): R {
+        val shown = java.util.concurrent.atomic.AtomicBoolean(false)
+        var self: OperationControl? = null
+        val control = OperationControl(total) { done, t ->
+            val c = self
+            if (c != null && shown.get()) publishProgress(c, OperationProgress(kind, done, t, c.isCancelled))
+        }
+        self = control
+        val owns = synchronized(progressLock) {
+            if (activeControl == null) { activeControl = control; true } else false
+        }
+        val showJob = if (owns && shouldTrackProgress(total)) {
+            viewModelScope.launch {
+                kotlinx.coroutines.delay(PROGRESS_SHOW_DELAY_MS)
+                shown.set(true)
+                publishProgress(control, OperationProgress(kind, control.doneCount, total, control.isCancelled))
+            }
+        } else null
+        try {
+            return block(control)
+        } finally {
+            showJob?.cancel()
+            if (owns) synchronized(progressLock) {
+                activeControl = null
+                _operationProgress.value = null
+            }
+        }
+    }
+
+    // 끝난 작업의 늦은 보고가 카드를 되살리지 않게 소유 작업일 때만 반영
+    private fun publishProgress(control: OperationControl, progress: OperationProgress) {
+        synchronized(progressLock) {
+            if (activeControl === control) _operationProgress.value = progress
+        }
     }
 
     // Android 11+에서 '모든 파일 접근' 권한이 없으면 앱 자체 휴지통 대신 시스템 휴지통을 쓴다.

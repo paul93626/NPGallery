@@ -60,4 +60,25 @@
     <string name="core_resolution_unknown">알 수 없음</string>
     <string name="core_external_media">외부 미디어</string>
     <string name="core_system_trash_unindexed">미디어 목록에 등록되지 않은 파일은 \'모든 파일 접근\' 권한 없이 휴지통으로 옮길 수 없어 건너뜁니다.</string>
+
+    <!-- 여러 항목 작업 진행률 / 취소 / 되돌리기 (ui/components/OperationFeedbackHost) -->
+    <string name="core_op_progress_move">이동 중</string>
+    <string name="core_op_progress_copy">복사 중</string>
+    <string name="core_op_progress_trash">휴지통으로 이동 중</string>
+    <string name="core_op_progress_rename">폴더 이름 변경 중</string>
+    <string name="core_op_progress_undo">되돌리는 중</string>
+    <string name="core_op_progress_count">%1$d / %2$d</string>
+    <string name="core_op_cancel">취소</string>
+    <string name="core_op_cancelling">취소하는 중…</string>
+    <string name="core_op_cancelled">작업을 취소했습니다. 원본 폴더는 그대로입니다.</string>
+    <string name="core_op_moved">%1$d개 이동됨</string>
+    <string name="core_op_copied">%1$d개 복사됨</string>
+    <string name="core_op_trashed">%1$d개 휴지통으로 이동됨</string>
+    <string name="core_op_moved_partial">취소됨 · %2$d개 중 %1$d개 이동됨</string>
+    <string name="core_op_copied_partial">취소됨 · %2$d개 중 %1$d개 복사됨</string>
+    <string name="core_op_trashed_partial">취소됨 · %2$d개 중 %1$d개 휴지통으로 이동됨</string>
+    <string name="core_op_undo">되돌리기</string>
+    <string name="core_op_undone">%1$d개 되돌림</string>
+    <string name="core_op_undone_skipped">%1$d개 되돌림 · %2$d개 건너뜀 (원래 위치가 차 있거나 파일 없음)</string>
+    <string name="core_op_undone_partial">취소됨 · %2$d개 중 %1$d개 되돌림</string>
 </resources>
