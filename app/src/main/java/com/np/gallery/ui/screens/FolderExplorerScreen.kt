@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,6 +91,8 @@ import com.np.gallery.model.MediaItem
 import com.np.gallery.ui.GalleryViewModel
 import com.np.gallery.ui.components.AutoResizeText
 import com.np.gallery.ui.components.MediaThumbnailCell
+import com.np.gallery.ui.components.dragSelect
+import com.np.gallery.ui.components.rememberDragSelectState
 import com.np.gallery.ui.components.VideoBadgeStyle
 import com.np.gallery.ui.components.bounceClickable
 import com.np.gallery.ui.components.bounceCombinedClickable
@@ -369,12 +372,25 @@ private fun FolderTreeView(
                                     }
                                 }
                         ) {
+                            val treeGridState = rememberLazyGridState()
+                            val treeDragState = rememberDragSelectState(treeGridState)
+                            val treeOrderedIds = remember(selectedMedia) { selectedMedia.map { it.id } }
                             LazyVerticalGrid(
                                 columns = GridCells.Fixed(columns),
+                                state = treeGridState,
                                 contentPadding = PaddingValues(start = 6.dp, end = 6.dp, bottom = 88.dp, top = 2.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .dragSelect(
+                                        state = treeDragState,
+                                        orderedIds = treeOrderedIds,
+                                        selection = { vm.selection.value },
+                                        onSelectionChange = vm::setSelection,
+                                        enabled = !pickerMode || allowMultiple,
+                                        keyToId = { (it as? String)?.removePrefix("tree_media_")?.toLongOrNull() }
+                                    )
                             ) {
                                 items(selectedMedia, key = { "tree_media_${it.id}" }) { item ->
                                     val isSelected = item.id in selection
@@ -629,12 +645,26 @@ private fun DirectoryBrowserView(
                         }
                     }
             ) {
+                val gridState = rememberLazyGridState()
+                val dragSelectState = rememberDragSelectState(gridState)
+                // 폴더 카드는 제외하고 파일만 드래그 선택 대상
+                val mediaOrderedIds = remember(currentMedia) { currentMedia.map { it.id } }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
+                    state = gridState,
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .dragSelect(
+                            state = dragSelectState,
+                            orderedIds = mediaOrderedIds,
+                            selection = { vm.selection.value },
+                            onSelectionChange = vm::setSelection,
+                            enabled = !pickerMode || allowMultiple,
+                            keyToId = { (it as? String)?.takeIf { k -> k.startsWith("media_") }?.removePrefix("media_")?.toLongOrNull() }
+                        )
                 ) {
                     // 큰 제목 헤더: 현재 폴더 이름 + 요약 (경로는 위 브레드크럼이 담당)
                     item(span = { GridItemSpan(columns) }) {
