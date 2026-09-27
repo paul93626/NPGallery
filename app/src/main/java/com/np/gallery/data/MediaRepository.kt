@@ -248,7 +248,11 @@ class MediaRepository(context: Context) {
                     id = id,
                     uri = ContentUris.withAppendedId(base, id),
                     displayName = str(nameCol) ?: "",
-                    dateTaken = long(takenCol) ?: long(addedCol)?.times(1000L) ?: 0L,
+                    // 촬영일이 없으면(스크린샷 등) 파일 수정 시각 -> 추가 시각 순으로 대체.
+                    // DATE_ADDED를 먼저 쓰면 휴지통 복원·이동으로 다시 색인된 사진이 "방금 찍은 사진"처럼 맨 앞으로 옴
+                    dateTaken = long(takenCol)?.takeIf { it > 0 }
+                        ?: long(modifiedCol)?.takeIf { it > 0 }?.times(1000L)
+                        ?: long(addedCol)?.times(1000L) ?: 0L,
                     width = int(widthCol) ?: 0,
                     height = int(heightCol) ?: 0,
                     size = long(sizeCol) ?: 0L,

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
@@ -75,7 +76,9 @@ internal fun GallerySelectionTopBar(
         title = {
             Text(
                 stringResource(R.string.gallery_selected_count_short, totalSelectedCount),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                maxLines = 1,
+                softWrap = false
             )
         },
         navigationIcon = {
@@ -87,10 +90,6 @@ internal fun GallerySelectionTopBar(
             // 전체 선택
             IconButton(onClick = { vm.selectAllVisible() }) {
                 Icon(Icons.Filled.SelectAll, contentDescription = stringResource(R.string.select_all))
-            }
-            // 새 폴더로 정리
-            IconButton(onClick = { state.showCreateFolderDialog = true }) {
-                Icon(Icons.Filled.CreateNewFolder, contentDescription = stringResource(R.string.gallery_cd_new_folder_and_move))
             }
             // 이동 (클립보드에 담고 자유 탐색 모드로 진입)
             IconButton(onClick = {
@@ -128,32 +127,89 @@ internal fun GallerySelectionTopBar(
             }) {
                 Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.share))
             }
-            // 1개 미디어 선택 시: 사진이 든 폴더 또는 그 상위 폴더(사진이 없는 폴더 포함)의 대표 커버로 지정
-            if (selection.size == 1 && selectedFolders.isEmpty()) {
-                val selectedMedia = remember(selection) { vm.getSelectedMediaItems().firstOrNull() }
-                // 사진의 폴더 → 저장소 최상위 폴더까지 (저장소 루트 자체는 제외)
-                val coverTargets = remember(selectedMedia) {
-                    val rootPath = vm.getStorageRoot().absolutePath
-                    val start = selectedMedia?.fullPath?.takeIf { it.isNotBlank() }?.let { java.io.File(it).parentFile }
-                    generateSequence(start) { it.parentFile }
-                        .takeWhile { it.absolutePath.startsWith("$rootPath/") }
-                        .toList()
+            // 일괄 삭제 (확인 팝업 노출)
+            IconButton(onClick = { state.showBulkDeleteConfirmDialog = true }) {
+                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error)
+            }
+            // 가끔 쓰는 동작(새 폴더로 정리, 커버 지정, 폴더 이름 변경, 커버 복원)은 더보기 메뉴로 모은다.
+            // 1개 선택일 때만 아이콘이 하나 더 붙어 제목("1개 선택")이 두 줄로 밀리던 문제를 막고, 아이콘 수를 항상 같게 유지
+            val singleMedia = selection.size == 1 && selectedFolders.isEmpty()
+            val singleFolderPath = if (selectedFolders.size == 1 && selection.isEmpty()) selectedFolders.first() else null
+            val selectedMedia = remember(selection, singleMedia) { if (singleMedia) vm.getSelectedMediaItems().firstOrNull() else null }
+            // 사진의 폴더 → 저장소 최상위 폴더까지 (저장소 루트 자체는 제외)
+            val coverTargets = remember(selectedMedia) {
+                val rootPath = vm.getStorageRoot().absolutePath
+                val start = selectedMedia?.fullPath?.takeIf { it.isNotBlank() }?.let { java.io.File(it).parentFile }
+                generateSequence(start) { it.parentFile }
+                    .takeWhile { it.absolutePath.startsWith("$rootPath/") }
+                    .toList()
+            }
+            var showMoreMenu by remember { mutableStateOf(false) }
+            var showCoverMenu by remember { mutableStateOf(false) }
+            val applyCover: (java.io.File?) -> Unit = { dir ->
+                val media = selectedMedia
+                if (media != null) {
+                    vm.setCustomFolderCover(dir?.absolutePath ?: media.bucketName, media.uri.toString())
+                    vm.clearSelection()
+                    Toast.makeText(context, context.getString(R.string.gallery_toast_cover_set, dir?.name ?: media.bucketName), Toast.LENGTH_SHORT).show()
                 }
-                var showCoverMenu by remember { mutableStateOf(false) }
-                val applyCover: (java.io.File?) -> Unit = { dir ->
-                    val media = selectedMedia
-                    if (media != null) {
-                        vm.setCustomFolderCover(dir?.absolutePath ?: media.bucketName, media.uri.toString())
-                        vm.clearSelection()
-                        Toast.makeText(context, context.getString(R.string.gallery_toast_cover_set, dir?.name ?: media.bucketName), Toast.LENGTH_SHORT).show()
+            }
+            Box {
+                IconButton(onClick = { showMoreMenu = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.gallery_cd_more))
+                }
+                DropdownMenu(
+                    expanded = showMoreMenu,
+                    onDismissRequest = { showMoreMenu = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.gallery_cd_new_folder_and_move)) },
+                        leadingIcon = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
+                        onClick = {
+                            showMoreMenu = false
+                            state.showCreateFolderDialog = true
+                        }
+                    )
+                    if (selectedMedia != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.gallery_cd_set_cover)) },
+                            leadingIcon = { Icon(Icons.Filled.Wallpaper, contentDescription = null) },
+                            onClick = {
+                                showMoreMenu = false
+                                if (coverTargets.size > 1) showCoverMenu = true else applyCover(coverTargets.firstOrNull())
+                            }
+                        )
+                    }
+                    if (singleFolderPath != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.gallery_rename_folder)) },
+                            leadingIcon = { Icon(Icons.Filled.DriveFileRenameOutline, contentDescription = null) },
+                            onClick = {
+                                showMoreMenu = false
+                                val resolved = vm.resolveFolder(singleFolderPath)
+                                if (resolved != null) {
+                                    state.folderToRename = resolved
+                                    state.showRenameFolderDialog = true
+                                } else {
+                                    Toast.makeText(context, folderNotFoundMsg, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
+                        if (vm.hasCustomFolderCover(singleFolderPath)) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.gallery_cd_reset_cover)) },
+                                leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    vm.setCustomFolderCover(singleFolderPath, null)
+                                    vm.clearSelection()
+                                    Toast.makeText(context, coverResetMsg, Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
                     }
                 }
-                Box {
-                    IconButton(onClick = {
-                        if (coverTargets.size > 1) showCoverMenu = true else applyCover(coverTargets.firstOrNull())
-                    }) {
-                        Icon(Icons.Filled.Wallpaper, contentDescription = stringResource(R.string.gallery_cd_set_cover))
-                    }
+                // 커버를 지정할 폴더가 여러 단계면(사진 폴더 ~ 상위 폴더) 고르는 메뉴
                     DropdownMenu(
                         expanded = showCoverMenu,
                         onDismissRequest = { showCoverMenu = false }
@@ -187,37 +243,6 @@ internal fun GallerySelectionTopBar(
                             )
                         }
                     }
-                }
-            }
-            // 1개 폴더 선택 시: 이름 변경 및 커버 복원
-            if (selectedFolders.size == 1 && selection.isEmpty()) {
-                val fPath = selectedFolders.first()
-                // 폴더 이름 변경 버튼
-                IconButton(onClick = {
-                    val resolved = vm.resolveFolder(fPath)
-                    if (resolved != null) {
-                        state.folderToRename = resolved
-                        state.showRenameFolderDialog = true
-                    } else {
-                        Toast.makeText(context, folderNotFoundMsg, Toast.LENGTH_SHORT).show()
-                    }
-                }) {
-                    Icon(Icons.Filled.DriveFileRenameOutline, contentDescription = stringResource(R.string.gallery_rename_folder))
-                }
-
-                if (vm.hasCustomFolderCover(fPath)) {
-                    IconButton(onClick = {
-                        vm.setCustomFolderCover(fPath, null)
-                        vm.clearSelection()
-                        Toast.makeText(context, coverResetMsg, Toast.LENGTH_SHORT).show()
-                    }) {
-                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.gallery_cd_reset_cover))
-                    }
-                }
-            }
-            // 일괄 삭제 (확인 팝업 노출)
-            IconButton(onClick = { state.showBulkDeleteConfirmDialog = true }) {
-                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error)
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(

@@ -34,6 +34,7 @@ import com.np.gallery.model.TrashBatchResult
 import com.np.gallery.model.FolderSortOrder
 import com.np.gallery.model.CustomPalette
 import com.np.gallery.model.SortOrder
+import com.np.gallery.model.sortedFor
 import org.json.JSONArray
 import org.json.JSONObject
 import com.np.gallery.ui.theme.ThemePalette
@@ -421,14 +422,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             }
             // 정렬: queryMedia가 이미 같은 순서로 정렬해 두었고 필터는 순서를 유지하므로, 순서가 바뀐 경우에만 다시 정렬
             if (sort == itemsSortOrder) return@withContext out
-            when (sort) {
-                SortOrder.NEWEST -> out.sortedByDescending { it.dateTaken }
-                SortOrder.OLDEST -> out.sortedBy { it.dateTaken }
-                SortOrder.NAME -> out.sortedBy { it.displayName.lowercase() }
-                SortOrder.NAME_DESC -> out.sortedByDescending { it.displayName.lowercase() }
-                SortOrder.SIZE -> out.sortedByDescending { it.size }
-                SortOrder.SIZE_ASC -> out.sortedBy { it.size }
-            }
+            out.sortedFor(sort)
         }
     // 검색 필터: searchFilter는 아래(setQuery 옆)에 선언돼 아직 초기화 전이라 flow{}로 구독 시점까지 참조를 미룬다
     }.combine(kotlinx.coroutines.flow.flow { searchFilter.collect { emit(it) } }) { list, f -> filterBySearch(list, f) }
@@ -590,7 +584,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun getMediaInPhysicalDir(dir: File): List<MediaItem> {
-        val list = repository.getMediaInPhysicalDir(dir, _items.value, showHidden.value)
+        // 탐색기도 사용자가 고른 정렬을 따른다 (예전엔 폴더 안 사진이 항상 최신순으로 고정됐음)
+        val list = repository.getMediaInPhysicalDir(dir, _items.value, showHidden.value).sortedFor(sortOrder.value)
         list.forEach { explorerMediaCache[it.id] = it }
         return list
     }

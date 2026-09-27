@@ -46,6 +46,7 @@ internal sealed class SafeTransferOutcome {
  * @param resolveFinalDestination 검증 후 rename 직전에 최종 대상 파일을 정한다(그 사이 생긴 이름 충돌 회피용).
  * @param register 최종 대상을 MediaStore에 등록하고 Uri를 돌려준다. null이면 등록 단계를 건너뛴다.
  * @param deleteSource 등록된 Uri를 받아 원본을 지우고 성공 여부를 돌려준다. null이면 원본을 지우지 않는다.
+ * @param sourceLastModified 대상 파일에 옮겨 적을 원본 수정 시각(ms). null이면 복사 시각이 된다.
  */
 internal suspend fun safeTransferFile(
     openSource: () -> InputStream,
@@ -54,7 +55,8 @@ internal suspend fun safeTransferFile(
     verifyContent: Boolean = true,
     resolveFinalDestination: (File) -> File = { it },
     register: (suspend (File) -> Uri?)? = null,
-    deleteSource: (suspend (registeredUri: Uri?) -> Boolean)? = null
+    deleteSource: (suspend (registeredUri: Uri?) -> Boolean)? = null,
+    sourceLastModified: Long? = null
 ): SafeTransferOutcome {
     require(deleteSource == null || register != null) { "원본 삭제는 MediaStore 등록 확인 뒤에만 허용됩니다." }
 
@@ -93,6 +95,8 @@ internal suspend fun safeTransferFile(
     }
 
     val finalDestination = resolveFinalDestination(destination)
+    // 원본 수정 시각을 유지해야 촬영일이 없는 사진이 이동·복사 뒤 "최신"으로 바뀌지 않는다
+    sourceLastModified?.takeIf { it > 0 }?.let { partialFile.setLastModified(it) }
     if (!partialFile.renameTo(finalDestination)) {
         partialFile.delete()
         return SafeTransferOutcome.RenameFailed

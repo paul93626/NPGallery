@@ -177,8 +177,9 @@ private fun FolderTreeView(
     var selectedMedia by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     val allItems by vm.items.collectAsState()
     val explorerRefreshTrigger by vm.explorerRefreshTrigger.collectAsState()
+    val sortOrder by vm.sortOrder.collectAsState()
 
-    LaunchedEffect(selectedFolder, allItems, explorerRefreshTrigger) {
+    LaunchedEffect(selectedFolder, allItems, explorerRefreshTrigger, sortOrder) {
         if (selectedFolder != null) {
             withContext(Dispatchers.IO) {
                 val file = File(selectedFolder.absolutePath)
@@ -580,8 +581,9 @@ private fun DirectoryBrowserView(
     val folderCardAlpha by vm.folderCardAlpha.collectAsState()
     val explorerRefreshTrigger by vm.explorerRefreshTrigger.collectAsState()
     val isLoading by vm.isLoading.collectAsState()
+    val sortOrder by vm.sortOrder.collectAsState()
 
-    LaunchedEffect(targetDir, allItems, showHidden, explorerRefreshTrigger, isLoading) {
+    LaunchedEffect(targetDir, allItems, showHidden, explorerRefreshTrigger, isLoading, sortOrder) {
         // 첫 MediaStore 로드가 끝나기 전에는 스캔하지 않음.
         // 예전에는 빈 목록으로 한 번, 로드 완료 후 또 한 번 — 시작 시 저장소 폴더를 두 번 훑었음.
         if (isLoading && allItems.isEmpty()) return@LaunchedEffect
@@ -676,8 +678,8 @@ private fun DirectoryBrowserView(
                         } else ""
                         Column(
                             modifier = Modifier
-                                .padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 6.dp)
-                                .readableOverBackground(hasBackground)
+                                .padding(top = 2.dp, bottom = 6.dp)
+                                .explorerHeaderBox(hasBackground)
                         ) {
                             Text(
                                 text = currentFolderName,
@@ -795,12 +797,14 @@ private fun ExplorerBreadcrumbBar(
         shape = if (hasBackground) RoundedCornerShape(12.dp) else androidx.compose.ui.graphics.RectangleShape,
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (hasBackground) Modifier.padding(horizontal = 8.dp, vertical = 2.dp) else Modifier)
+            // 아래 그리드(좌우 8dp)와 같은 왼쪽 선에 맞춘다
+            .padding(horizontal = 8.dp, vertical = 2.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                // 루트 글자(자체 6dp)와 합쳐 제목·섹션 헤더와 같은 10dp 들여쓰기
+                .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (currentPath != null) {
@@ -895,8 +899,21 @@ private fun FolderCard(
 }
 
 // 탐색기 섹션 헤더 (하위 폴더 / 이 폴더의 파일): 아이콘 + 한 줄, 배경 이미지 위에서는 받침 위에
+
+// 브레드크럼·폴더 제목·섹션 헤더가 같은 왼쪽 선(화면 8dp)과 같은 글자 들여쓰기(10dp)를 쓰도록 맞춘 상자.
+// 받침은 전체 폭으로 깔고, 배경 이미지가 없을 때도 글자 위치가 같도록 들여쓰기만 남긴다.
+@Composable
+private fun Modifier.explorerHeaderBox(hasBackground: Boolean): Modifier =
+    fillMaxWidth().then(
+        if (hasBackground) Modifier.readableOverBackground(true)
+        else Modifier.padding(horizontal = EXPLORER_TEXT_INSET, vertical = 6.dp)
+    )
+
+private val EXPLORER_TEXT_INSET = 10.dp
+
 @Composable
 private fun ExplorerSectionHeader(
+
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     text: String,
     hasBackground: Boolean,
@@ -905,7 +922,7 @@ private fun ExplorerSectionHeader(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = modifier.readableOverBackground(hasBackground)
+        modifier = modifier.explorerHeaderBox(hasBackground)
     ) {
         Icon(
             imageVector = icon,

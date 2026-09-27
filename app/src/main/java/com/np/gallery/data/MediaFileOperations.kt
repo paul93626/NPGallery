@@ -189,6 +189,7 @@ internal class MediaFileOperations(
             destination = destFile,
             expectedLength = { srcFile.length() },
             verifyContent = true,
+            sourceLastModified = srcFile.lastModified(),
             resolveFinalDestination = { tentative ->
                 var d = tentative
                 while (d.exists()) d = nextCandidate()
@@ -290,6 +291,8 @@ internal class MediaFileOperations(
                     if (expected > 0) expected else null
                 },
                 verifyContent = true,
+                sourceLastModified = srcFile?.takeIf { it.exists() }?.lastModified()
+                    ?: item.dateModified.takeIf { it > 0 }?.times(1000L),
                 resolveFinalDestination = { tentative ->
                     var d = tentative
                     while (d.exists()) d = nextCandidate()
@@ -407,7 +410,8 @@ internal class MediaFileOperations(
                 openSource = { snap.sourceFile.inputStream() },
                 destination = targetFile,
                 expectedLength = { snap.size },
-                verifyContent = false
+                verifyContent = false,
+                sourceLastModified = snap.sourceFile.lastModified()
             )
             if (outcome !is SafeTransferOutcome.Success) {
                 destDir.deleteRecursively()
