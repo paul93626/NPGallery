@@ -764,6 +764,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setShowHidden(show: Boolean) {
+        // .nomedia 폴더는 MediaStore에 없어 파일 시스템을 직접 훑어야 하므로 모든 파일 접근이 필요
+        if (show) requireAllFilesAccess(str(R.string.core_feature_hidden_and_files))
         showHidden.value = show
         prefs.edit().putBoolean(KEY_SHOW_HIDDEN, show).apply()
         load()

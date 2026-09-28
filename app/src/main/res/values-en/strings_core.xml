@@ -30,10 +30,11 @@
     <string name="core_feature_paste">Paste</string>
     <string name="core_feature_move_to_new_folder">Move to new folder</string>
     <string name="core_feature_create_folder">Create folder</string>
+    <string name="core_feature_hidden_and_files">Hidden folders and file management</string>
 
     <!-- "All files access" permission dialog -->
     <string name="core_all_files_access_title">\"All files access\" required</string>
-    <string name="core_all_files_access_message">\"%1$s\" moves or edits files and folders directly, so it needs \"All files access\" permission.\n\nViewing, sharing, deleting and the trash work without this permission.\n\nTurn on \"Allow\" for NP Gallery in Settings, then try again.</string>
+    <string name="core_all_files_access_message">\"%1$s\" works on files and folders in device storage directly, so it needs \"All files access\" permission.\n\nViewing, sharing, deleting and the trash work without this permission.\n\nTurn on \"Allow\" for NP Gallery in Settings, then try again.</string>
     <string name="core_go_to_settings">Open Settings</string>
     <string name="core_later">Later</string>
 

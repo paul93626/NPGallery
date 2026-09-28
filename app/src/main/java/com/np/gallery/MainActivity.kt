@@ -142,8 +142,8 @@ fun GalleryApp(
         }
     }
 
-    // '모든 파일 접근'은 시작할 때 요구하지 않는다. 이동/복사/이름변경/숨김처럼 실제로 필요한 기능을
-    // 누를 때만 ViewModel이 요청(allFilesAccessRequest)하고, 여기서 안내 다이얼로그를 띄운다.
+    // '모든 파일 접근'이 없으면 미디어 권한을 받은 직후 한 번 안내하고('나중에' 가능),
+    // 이후엔 이동/복사/이름변경/숨김처럼 실제로 필요한 기능을 누를 때 ViewModel이 다시 요청한다.
     val allFilesRequest by vm.allFilesAccessRequest.collectAsState()
 
     // 다중 권한 요청 launcher (RequestMultiplePermissions) - 부분 허용(일부 권한 허용)도 지원
@@ -161,6 +161,7 @@ fun GalleryApp(
     LaunchedEffect(hasPermission) {
         if (hasPermission) {
             vm.load()
+            vm.requireAllFilesAccess(context.getString(R.string.core_feature_hidden_and_files))
         } else {
             permissionLauncher.launch(permissions)
         }
