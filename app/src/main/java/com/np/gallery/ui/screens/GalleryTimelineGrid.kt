@@ -36,6 +36,9 @@ import com.np.gallery.R
 import com.np.gallery.model.MediaItem
 import com.np.gallery.ui.GalleryViewModel
 import com.np.gallery.ui.components.MediaThumbnailCell
+import com.np.gallery.ui.components.GridListToggle
+import com.np.gallery.ui.components.MediaListRow
+import com.np.gallery.ui.components.MediaListScreen
 import com.np.gallery.ui.components.dragSelect
 import com.np.gallery.ui.components.rememberDragSelectState
 
@@ -51,7 +54,8 @@ internal fun GalleryMediaGrid(
     pickerMode: Boolean,
     allowMultiple: Boolean,
     onPickItems: (List<MediaItem>) -> Unit,
-    mimeTypeFilter: String?
+    mimeTypeFilter: String?,
+    listScreen: String = MediaListScreen.TIMELINE
 ) {
     val groupByDate by vm.groupByDate.collectAsState()
     val hasBackground = rememberHasAppBackground(vm)
@@ -85,6 +89,42 @@ internal fun GalleryMediaGrid(
         }
         val gridState = rememberLazyGridState()
         val dragSelectState = rememberDragSelectState(gridState)
+        val listModeScreens by vm.listModeScreens.collectAsState()
+        val isList = listScreen in listModeScreens
+        // 목록 보기면 미디어 한 칸이 한 줄 전체를 차지한다 (그리드·드래그 선택·날짜 헤더 구조는 그대로)
+        fun itemSpan(maxLineSpan: Int) = GridItemSpan(if (isList) maxLineSpan else 1)
+        val onItemClick: (MediaItem) -> Unit = { item ->
+            if (pickerMode) {
+                if (allowMultiple) vm.toggleSelect(item.id) else onPickItems(listOf(item))
+            } else if (inSelection) {
+                vm.toggleSelect(item.id)
+            } else {
+                navController.navigate("viewer/${item.id}")
+            }
+        }
+        val onItemLongClick: (MediaItem) -> Unit = { item ->
+            if (pickerMode && !allowMultiple) navController.navigate("viewer/${item.id}")
+            else vm.toggleSelect(item.id)
+        }
+        val mediaCell: @Composable (MediaItem) -> Unit = { item ->
+            if (isList) {
+                MediaListRow(
+                    item = item,
+                    isSelected = item.id in selection,
+                    inSelectionMode = inSelection || (pickerMode && allowMultiple),
+                    onClick = { onItemClick(item) },
+                    onLongClick = { onItemLongClick(item) }
+                )
+            } else {
+                MediaItemCard(
+                    item = item,
+                    isSelected = item.id in selection,
+                    inSelectionMode = inSelection || (pickerMode && allowMultiple),
+                    onClick = { onItemClick(item) },
+                    onLongClick = { onItemLongClick(item) }
+                )
+            }
+        }
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             state = gridState,
@@ -101,12 +141,22 @@ internal fun GalleryMediaGrid(
                     enabled = !pickerMode || allowMultiple
                 )
         ) {
-            // 전체 / 사진 / 동영상 필터 칩 (피커 모드는 요청 MIME을 그대로 유지)
-            if (!pickerMode) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    com.np.gallery.ui.components.MediaTypeChips(
-                        selected = mimeTypeFilter,
-                        onSelect = { vm.setMimeTypeFilter(it) }
+            // 전체 / 사진 / 동영상 필터 칩 (피커 모드는 요청 MIME을 그대로 유지) + 그리드/목록 전환
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!pickerMode) {
+                        com.np.gallery.ui.components.MediaTypeChips(
+                            selected = mimeTypeFilter,
+                            onSelect = { vm.setMimeTypeFilter(it) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        Box(Modifier.weight(1f))
+                    }
+                    GridListToggle(
+                        isList = isList,
+                        onToggle = { vm.setListMode(listScreen, !isList) },
+                        modifier = Modifier.padding(end = 4.dp)
                     )
                 }
             }
@@ -121,71 +171,15 @@ internal fun GalleryMediaGrid(
                         TimelineHeader(dateLabel = dateLabel, count = groupList.size, hasBackground = hasBackground)
                     }
 
-                    // 그룹 내 사진/동영상 아이템
-                    items(groupList, key = { it.id }) { item ->
-                        MediaItemCard(
-                            item = item,
-                            isSelected = item.id in selection,
-                            inSelectionMode = inSelection || (pickerMode && allowMultiple),
-                            onClick = {
-                                if (pickerMode) {
-                                    if (allowMultiple) {
-                                        vm.toggleSelect(item.id)
-                                    } else {
-                                        onPickItems(listOf(item))
-                                    }
-                                } else if (inSelection) {
-                                    vm.toggleSelect(item.id)
-                                } else {
-                                    navController.navigate("viewer/${item.id}")
-                                }
-                            },
-                            onLongClick = {
-                                if (pickerMode) {
-                                    if (allowMultiple) {
-                                        vm.toggleSelect(item.id)
-                                    } else {
-                                        navController.navigate("viewer/${item.id}")
-                                    }
-                                } else {
-                                    vm.toggleSelect(item.id)
-                                }
-                            }
-                        )
+                    // 그룹 내 사진/동영상 아이템 (목록 보기면 한 줄 전체 폭)
+                    items(groupList, key = { it.id }, span = { itemSpan(maxLineSpan) }) { item ->
+                        mediaCell(item)
                     }
                 }
             } else {
                 // 일반 단일 그리드 렌더링
-                items(visibleItems, key = { it.id }) { item ->
-                    MediaItemCard(
-                        item = item,
-                        isSelected = item.id in selection,
-                        inSelectionMode = inSelection || (pickerMode && allowMultiple),
-                        onClick = {
-                            if (pickerMode) {
-                                if (allowMultiple) {
-                                    vm.toggleSelect(item.id)
-                                } else {
-                                    onPickItems(listOf(item))
-                                }
-                            } else if (inSelection) {
-                                vm.toggleSelect(item.id)
-                            } else {
-                                navController.navigate("viewer/${item.id}")
-                            }
-                        },
-                        onLongClick = {
-                            if (pickerMode) {
-                                if (allowMultiple) {
-                                    vm.toggleSelect(item.id)
-                                } else {
-                                    navController.navigate("viewer/${item.id}")
-                                }
-                            } else {
-                                vm.toggleSelect(item.id)
-                            }
-                        }
-                    )
+                items(visibleItems, key = { it.id }, span = { itemSpan(maxLineSpan) }) { item ->
+                    mediaCell(item)
                 }
             }
         }

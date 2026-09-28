@@ -91,6 +91,9 @@ import com.np.gallery.model.MediaItem
 import com.np.gallery.ui.GalleryViewModel
 import com.np.gallery.ui.components.AutoResizeText
 import com.np.gallery.ui.components.MediaThumbnailCell
+import com.np.gallery.ui.components.GridListToggle
+import com.np.gallery.ui.components.MediaListRow
+import com.np.gallery.ui.components.MediaListScreen
 import com.np.gallery.ui.components.dragSelect
 import com.np.gallery.ui.components.rememberDragSelectState
 import com.np.gallery.ui.components.VideoBadgeStyle
@@ -375,6 +378,8 @@ private fun FolderTreeView(
                         ) {
                             val treeGridState = rememberLazyGridState()
                             val treeDragState = rememberDragSelectState(treeGridState)
+                            val treeListModes by vm.listModeScreens.collectAsState()
+                            val treeIsList = MediaListScreen.EXPLORER in treeListModes
                             val treeOrderedIds = remember(selectedMedia) { selectedMedia.map { it.id } }
                             LazyVerticalGrid(
                                 columns = GridCells.Fixed(columns),
@@ -393,10 +398,25 @@ private fun FolderTreeView(
                                         keyToId = { (it as? String)?.removePrefix("tree_media_")?.toLongOrNull() }
                                     )
                             ) {
-                                items(selectedMedia, key = { "tree_media_${it.id}" }) { item ->
+                                // 그리드/목록 전환 (탐색기 화면 설정을 브라우저 보기와 공유)
+                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                                        GridListToggle(
+                                            isList = treeIsList,
+                                            onToggle = { vm.setListMode(MediaListScreen.EXPLORER, !treeIsList) },
+                                            modifier = Modifier.size(32.dp)
+                                        )
+                                    }
+                                }
+                                items(
+                                    selectedMedia,
+                                    key = { "tree_media_${it.id}" },
+                                    span = { GridItemSpan(if (treeIsList) maxLineSpan else 1) }
+                                ) { item ->
                                     val isSelected = item.id in selection
-                                    ExplorerMediaCard(
+                                    ExplorerMediaEntry(
                                         item = item,
+                                        isList = treeIsList,
                                         isSelected = isSelected,
                                         inSelectionMode = inSelectionMode || (pickerMode && allowMultiple),
                                         onClick = {
@@ -649,6 +669,8 @@ private fun DirectoryBrowserView(
             ) {
                 val gridState = rememberLazyGridState()
                 val dragSelectState = rememberDragSelectState(gridState)
+                val listModeScreens by vm.listModeScreens.collectAsState()
+                val isList = MediaListScreen.EXPLORER in listModeScreens
                 // 폴더 카드는 제외하고 파일만 드래그 선택 대상
                 val mediaOrderedIds = remember(currentMedia) { currentMedia.map { it.id } }
                 LazyVerticalGrid(
@@ -747,14 +769,26 @@ private fun DirectoryBrowserView(
                                 modifier = Modifier.padding(
                                     top = if (currentFolders.isNotEmpty()) 12.dp else 4.dp,
                                     bottom = 4.dp
-                                )
+                                ),
+                                trailing = {
+                                    GridListToggle(
+                                        isList = isList,
+                                        onToggle = { vm.setListMode(MediaListScreen.EXPLORER, !isList) },
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                }
                             )
                         }
 
-                        items(currentMedia, key = { "media_${it.id}" }) { item ->
+                        items(
+                            currentMedia,
+                            key = { "media_${it.id}" },
+                            span = { GridItemSpan(if (isList) maxLineSpan else 1) }
+                        ) { item ->
                             val isSelected = item.id in selection
-                            ExplorerMediaCard(
+                            ExplorerMediaEntry(
                                 item = item,
+                                isList = isList,
                                 isSelected = isSelected,
                                 inSelectionMode = inSelectionMode || (pickerMode && allowMultiple),
                                 onClick = {
@@ -917,7 +951,8 @@ private fun ExplorerSectionHeader(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     text: String,
     hasBackground: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -936,7 +971,39 @@ private fun ExplorerSectionHeader(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = if (trailing != null) Modifier.weight(1f) else Modifier
+        )
+        trailing?.invoke()
+    }
+}
+
+// 탐색기 파일 한 칸: 목록 보기면 한 줄(MediaListRow), 아니면 썸네일 카드
+@Composable
+private fun ExplorerMediaEntry(
+    item: MediaItem,
+    isList: Boolean,
+    isSelected: Boolean,
+    inSelectionMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    if (isList) {
+        MediaListRow(
+            item = item,
+            isSelected = isSelected,
+            inSelectionMode = inSelectionMode,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            hapticOnLongClick = false
+        )
+    } else {
+        ExplorerMediaCard(
+            item = item,
+            isSelected = isSelected,
+            inSelectionMode = inSelectionMode,
+            onClick = onClick,
+            onLongClick = onLongClick
         )
     }
 }

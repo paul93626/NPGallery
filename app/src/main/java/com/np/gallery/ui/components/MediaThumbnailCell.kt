@@ -113,48 +113,7 @@ fun MediaThumbnailCell(
         elevation = elevation
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            val context = LocalContext.current
-            val isAnimated by produceState(
-                initialValue = com.np.gallery.util.AnimatedImageHelper.isFastAnimated(
-                    mimeType = item.mimeType,
-                    displayName = item.displayName,
-                    fullPath = item.fullPath,
-                    uri = item.uri
-                ),
-                key1 = item.id
-            ) {
-                if (!value) {
-                    val isWebp = item.mimeType?.contains("webp", ignoreCase = true) == true ||
-                            item.displayName.endsWith(".webp", ignoreCase = true) ||
-                            item.fullPath.endsWith(".webp", ignoreCase = true)
-                    if (isWebp) {
-                        value = com.np.gallery.util.AnimatedImageHelper.isAnimatedAsync(
-                            context = context,
-                            uri = item.uri,
-                            mimeType = item.mimeType,
-                            displayName = item.displayName,
-                            fullPath = item.fullPath
-                        )
-                    }
-                }
-            }
-            val thumbRequest = remember(item.uri, isAnimated) {
-                ImageRequest.Builder(context)
-                    .data(item.uri)
-                    .apply {
-                        if (isAnimated) {
-                            repeatCount(-1)
-                        } else {
-                            setParameter("is_thumbnail", true)
-                            // 타입을 넘겨 fetcher가 썸네일마다 contentResolver.getType() IPC를 하지 않게 함
-                            setParameter(com.np.gallery.data.ThumbnailParams.MIME_TYPE, item.mimeType)
-                            setParameter(com.np.gallery.data.ThumbnailParams.IS_VIDEO, item.isVideo)
-                            setParameter(com.np.gallery.data.ThumbnailParams.VERSION, com.np.gallery.data.ThumbnailParams.versionOf(item))
-                        }
-                    }
-                    .crossfade(true)
-                    .build()
-            }
+            val thumbRequest = rememberThumbnailRequest(item)
             AsyncImage(
                 model = thumbRequest,
                 contentDescription = item.displayName,
@@ -290,8 +249,57 @@ private fun BoxScope.ThumbnailSelectionOverlay(isSelected: Boolean) {
     }
 }
 
+/**
+ * 썸네일 Coil 요청 (그리드 셀·목록 행 공용). 애니메이션 이미지는 반복 재생, 그 외는 썸네일 fetcher 파라미터를 붙인다.
+ */
+@Composable
+internal fun rememberThumbnailRequest(item: MediaItem): ImageRequest {
+    val context = LocalContext.current
+    val isAnimated by produceState(
+        initialValue = com.np.gallery.util.AnimatedImageHelper.isFastAnimated(
+            mimeType = item.mimeType,
+            displayName = item.displayName,
+            fullPath = item.fullPath,
+            uri = item.uri
+        ),
+        key1 = item.id
+    ) {
+        if (!value) {
+            val isWebp = item.mimeType?.contains("webp", ignoreCase = true) == true ||
+                    item.displayName.endsWith(".webp", ignoreCase = true) ||
+                    item.fullPath.endsWith(".webp", ignoreCase = true)
+            if (isWebp) {
+                value = com.np.gallery.util.AnimatedImageHelper.isAnimatedAsync(
+                    context = context,
+                    uri = item.uri,
+                    mimeType = item.mimeType,
+                    displayName = item.displayName,
+                    fullPath = item.fullPath
+                )
+            }
+        }
+    }
+    return remember(item.uri, isAnimated) {
+        ImageRequest.Builder(context)
+            .data(item.uri)
+            .apply {
+                if (isAnimated) {
+                    repeatCount(-1)
+                } else {
+                    setParameter("is_thumbnail", true)
+                    // 타입을 넘겨 fetcher가 썸네일마다 contentResolver.getType() IPC를 하지 않게 함
+                    setParameter(com.np.gallery.data.ThumbnailParams.MIME_TYPE, item.mimeType)
+                    setParameter(com.np.gallery.data.ThumbnailParams.IS_VIDEO, item.isVideo)
+                    setParameter(com.np.gallery.data.ThumbnailParams.VERSION, com.np.gallery.data.ThumbnailParams.versionOf(item))
+                }
+            }
+            .crossfade(true)
+            .build()
+    }
+}
+
 // 재생 시간 포맷팅 헬퍼 (02:45 또는 1:02:45)
-private fun formatDuration(ms: Long): String {
+internal fun formatDuration(ms: Long): String {
     if (ms <= 0) return "00:00"
     val totalSeconds = ms / 1000
     val seconds = totalSeconds % 60

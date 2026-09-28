@@ -48,6 +48,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +67,11 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import kotlin.math.abs
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -125,9 +131,17 @@ fun VideoPlayer(
     onFitModeChange: (VideoFitMode) -> Unit = {},
     onScaleChange: (Float) -> Unit = {},
     autoPlay: Boolean = true,
+    // 영상에서는 좌우 스와이프가 탐색이므로, 이전/다음 파일 이동은 이 버튼으로 한다 (null이면 버튼 숨김)
+    onPrevious: (() -> Unit)? = null,
+    onNext: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+
+    // 가로 드래그 탐색 상태: 드래그 중 표시할 목표 위치와 시작 위치
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubStartMs by remember { mutableLongStateOf(0L) }
+    var scrubTargetMs by remember { mutableLongStateOf(0L) }
 
     val exoPlayer = remember(context) {
         ExoPlayer.Builder(context).build()
@@ -148,28 +162,38 @@ fun VideoPlayer(
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
 
-    // 더블탭 탐색 애니메이션 상태
-    var showLeftSeekAnim by remember { mutableStateOf(false) }
-    var showRightSeekAnim by remember { mutableStateOf(false) }
+    // 연속 탐색 상태 (유튜브식): 방향(-1 뒤로, 1 앞으로, 0 없음)과 누적 ms.
+    // 탭할 때마다 seekTick이 바뀌어 숨김 타이머가 처음부터 다시 시작되므로,
+    // 연타해도 표시가 깜빡이며 반복되지 않고 한 번 떠 있는 채로 "20초", "30초"로 누적된다.
+    var seekSide by remember { mutableIntStateOf(0) }
+    var seekAccumMs by remember { mutableLongStateOf(0L) }
+    var seekTick by remember { mutableIntStateOf(0) }
+
+    fun seekBy(direction: Int) {
+        val maxDur = if (totalDuration > 0) totalDuration else exoPlayer.duration.coerceAtLeast(0L)
+        val target = (exoPlayer.currentPosition + direction * 10000L).coerceIn(0L, maxDur)
+        exoPlayer.seekTo(target)
+        currentPosition = target
+        if (seekSide != direction) seekAccumMs = 0L
+        seekSide = direction
+        seekAccumMs += 10000L
+        seekTick++
+    }
 
     // 페이지 전환 또는 화면 맞춤 변경 시 줌/오프셋 초기화
     LaunchedEffect(isCurrentPage, fitMode) {
         scale = 1f
         offset = Offset.Zero
         onScaleChange(1f)
+        seekSide = 0
+        seekAccumMs = 0L
     }
 
-    LaunchedEffect(showLeftSeekAnim) {
-        if (showLeftSeekAnim) {
-            delay(600)
-            showLeftSeekAnim = false
-        }
-    }
-
-    LaunchedEffect(showRightSeekAnim) {
-        if (showRightSeekAnim) {
-            delay(600)
-            showRightSeekAnim = false
+    LaunchedEffect(seekTick) {
+        if (seekTick > 0) {
+            delay(700)
+            seekSide = 0
+            seekAccumMs = 0L
         }
     }
 
@@ -213,8 +237,8 @@ fun VideoPlayer(
     }
 
     // 재생 위치 실시간 갱신 루프
-    LaunchedEffect(isPlaying, isUserSeeking) {
-        while (isPlaying && !isUserSeeking) {
+    LaunchedEffect(isPlaying, isUserSeeking, isScrubbing) {
+        while (isPlaying && !isUserSeeking && !isScrubbing) {
             currentPosition = exoPlayer.currentPosition.coerceAtLeast(0L)
             totalDuration = exoPlayer.duration.coerceAtLeast(0L)
             delay(250)
@@ -234,36 +258,44 @@ fun VideoPlayer(
             .fillMaxSize()
             .background(Color.Black)
             .pointerInput(isCurrentPage, fitMode) {
+                // 탭 위치의 탐색 방향: 좌측 35% = -1, 우측 35% = 1, 중앙 = 0
+                fun zoneOf(x: Float): Int = when {
+                    x < size.width * 0.35f -> -1
+                    x > size.width * 0.65f -> 1
+                    else -> 0
+                }
                 detectTapGestures(
-                    onTap = {
-                        onToggleBars()
+                    onPress = { pressOffset ->
+                        // 연속 탐색 중에는 같은 쪽을 누를 때마다 즉시 10초씩 더한다.
+                        // (더블탭 대기 없이 한 번 누를 때 한 번)
+                        val zone = zoneOf(pressOffset.x)
+                        if (seekSide != 0 && zone == seekSide && scale <= 1.05f) {
+                            seekBy(zone)
+                        }
+                    },
+                    onTap = { tapOffset ->
+                        // 연속 탐색 중 같은 쪽 탭은 onPress에서 이미 처리됨: 컨트롤 토글하지 않음
+                        val zone = zoneOf(tapOffset.x)
+                        if (seekSide == 0 || zone != seekSide) onToggleBars()
                     },
                     onDoubleTap = { tapOffset ->
-                        if (scale > 1.05f) {
+                        val zone = zoneOf(tapOffset.x)
+                        if (seekSide != 0 && zone == seekSide) {
+                            // 연속 탐색 중: 두 번째 탭도 onPress에서 이미 처리됨
+                        } else if (scale > 1.05f) {
                             // 확대 상태에서는 더블 탭 시 즉시 원래 1.0x 배율로 복귀
                             scale = 1f
                             offset = Offset.Zero
                             onScaleChange(1f)
                         } else {
-                            val width = size.width
-                            if (tapOffset.x < width * 0.35f) {
-                                // 좌측 더블탭: 10초 뒤로 탐색
-                                val target = (exoPlayer.currentPosition - 10000L).coerceAtLeast(0L)
-                                exoPlayer.seekTo(target)
-                                currentPosition = target
-                                showLeftSeekAnim = true
-                            } else if (tapOffset.x > width * 0.65f) {
-                                // 우측 더블탭: 10초 앞으로 탐색
-                                val maxDur = if (totalDuration > 0) totalDuration else exoPlayer.duration
-                                val target = (exoPlayer.currentPosition + 10000L).coerceAtMost(maxDur)
-                                exoPlayer.seekTo(target)
-                                currentPosition = target
-                                showRightSeekAnim = true
-                            } else {
-                                // 중앙 더블탭: 2.5x 확대 토글 (사진 뷰어와 동일)
-                                scale = 2.5f
-                                offset = Offset.Zero
-                                onScaleChange(2.5f)
+                            when (zone) {
+                                -1, 1 -> seekBy(zone) // 좌/우 더블탭: 10초 탐색 시작
+                                else -> {
+                                    // 중앙 더블탭: 2.5x 확대 토글 (사진 뷰어와 동일)
+                                    scale = 2.5f
+                                    offset = Offset.Zero
+                                    onScaleChange(2.5f)
+                                }
                             }
                         }
                     }
@@ -272,12 +304,47 @@ fun VideoPlayer(
             .pointerInput(isCurrentPage, fitMode) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
+                    // 0 = 아직 판정 전, 1 = 가로 드래그 탐색 중, -1 = 탐색 아님(세로 드래그/멀티터치)
+                    var dragMode = 0
+                    var totalDrag = Offset.Zero
+                    var lastSoughtMs = -1L
                     do {
                         val event = awaitPointerEvent()
                         val isMultiTouch = event.changes.size > 1
                         val isZoomed = scale > 1.05f
+                        if (isMultiTouch && dragMode != 1) dragMode = -1
 
-                        if (isMultiTouch || isZoomed) {
+                        if (!isMultiTouch && !isZoomed && dragMode >= 0) {
+                            val change = event.changes.first()
+                            totalDrag += change.positionChange()
+                            if (dragMode == 0) {
+                                val slop = viewConfiguration.touchSlop
+                                if (abs(totalDrag.x) > slop && abs(totalDrag.x) > abs(totalDrag.y) * 1.5f) {
+                                    dragMode = 1
+                                    scrubStartMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                                    scrubTargetMs = scrubStartMs
+                                    isScrubbing = true
+                                    // 드래그 중에는 가까운 키프레임으로 빠르게 미리보기
+                                    exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+                                } else if (abs(totalDrag.y) > slop) {
+                                    dragMode = -1
+                                }
+                            }
+                            if (dragMode == 1) {
+                                val dur = if (totalDuration > 0) totalDuration else exoPlayer.duration.coerceAtLeast(0L)
+                                // 화면 너비 전체를 끌면 영상 길이만큼(최소 10초, 최대 90초) 이동
+                                val rangeMs = dur.coerceIn(10_000L, 90_000L).toFloat()
+                                val msPerPx = rangeMs / size.width.coerceAtLeast(1)
+                                scrubTargetMs = (scrubStartMs + (totalDrag.x * msPerPx).toLong()).coerceIn(0L, dur)
+                                currentPosition = scrubTargetMs
+                                if (lastSoughtMs < 0 || abs(scrubTargetMs - lastSoughtMs) >= 250L) {
+                                    exoPlayer.seekTo(scrubTargetMs)
+                                    lastSoughtMs = scrubTargetMs
+                                }
+                                // 소비해서 탭/더블탭 판정이 취소되게 함
+                                event.changes.forEach { it.consume() }
+                            }
+                        } else if (isMultiTouch || isZoomed) {
                             val canceled = event.changes.any { it.isConsumed }
                             if (!canceled) {
                                 val zoomChange = event.calculateZoom()
@@ -303,6 +370,13 @@ fun VideoPlayer(
                             }
                         }
                     } while (event.changes.any { it.pressed })
+                    if (dragMode == 1) {
+                        // 손을 떼면 정확한 프레임으로 한 번 더 이동
+                        exoPlayer.setSeekParameters(SeekParameters.DEFAULT)
+                        exoPlayer.seekTo(scrubTargetMs)
+                        currentPosition = scrubTargetMs
+                        isScrubbing = false
+                    }
                 }
             },
         contentAlignment = Alignment.Center
@@ -383,7 +457,7 @@ fun VideoPlayer(
 
         // 2. 좌측 더블탭 리플 애니메이션 피드백 (10초 뒤로)
         AnimatedVisibility(
-            visible = showLeftSeekAnim,
+            visible = seekSide == -1,
             enter = fadeIn() + scaleIn(),
             exit = fadeOut() + scaleOut(),
             modifier = Modifier
@@ -407,7 +481,7 @@ fun VideoPlayer(
                         modifier = Modifier.size(28.dp)
                     )
                     Text(
-                        text = stringResource(R.string.viewer_video_seek_seconds),
+                        text = stringResource(R.string.viewer_video_seek_seconds, (seekAccumMs / 1000L).toInt().coerceAtLeast(10)),
                         color = Color.White,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
@@ -418,7 +492,7 @@ fun VideoPlayer(
 
         // 3. 우측 더블탭 리플 애니메이션 피드백 (10초 앞으로)
         AnimatedVisibility(
-            visible = showRightSeekAnim,
+            visible = seekSide == 1,
             enter = fadeIn() + scaleIn(),
             exit = fadeOut() + scaleOut(),
             modifier = Modifier
@@ -442,10 +516,37 @@ fun VideoPlayer(
                         modifier = Modifier.size(28.dp)
                     )
                     Text(
-                        text = stringResource(R.string.viewer_video_seek_seconds),
+                        text = stringResource(R.string.viewer_video_seek_seconds, (seekAccumMs / 1000L).toInt().coerceAtLeast(10)),
                         color = Color.White,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        // 가로 드래그 탐색 중: 목표 위치와 이동량 표시 (화면 중앙)
+        if (isScrubbing) {
+            val delta = scrubTargetMs - scrubStartMs
+            Surface(
+                color = Color.Black.copy(alpha = 0.7f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "${formatTime(scrubTargetMs)} / ${formatTime(totalDuration)}",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = (if (delta < 0) "-" else "+") + formatTime(abs(delta)),
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 13.sp
                     )
                 }
             }
@@ -466,17 +567,28 @@ fun VideoPlayer(
                 // 중앙 컨트롤 (10초 뒤로 / 재생/일시정지 / 10초 앞으로)
                 Row(
                     modifier = Modifier.align(Alignment.Center),
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // 이전 파일 (영상에서는 스와이프 대신 이 버튼으로 넘김)
+                    IconButton(
+                        onClick = { onPrevious?.invoke() },
+                        enabled = onPrevious != null,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                    ) {
+                        Icon(
+                            Icons.Filled.SkipPrevious,
+                            contentDescription = stringResource(R.string.viewer_video_previous_file),
+                            tint = if (onPrevious != null) Color.White else Color.White.copy(alpha = 0.3f),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+
                     // -10초 버튼
                     IconButton(
-                        onClick = {
-                            val target = (exoPlayer.currentPosition - 10000L).coerceAtLeast(0L)
-                            exoPlayer.seekTo(target)
-                            currentPosition = target
-                            showLeftSeekAnim = true
-                        },
+                        onClick = { seekBy(-1) },
                         modifier = Modifier
                             .size(50.dp)
                             .background(Color.Black.copy(alpha = 0.5f), CircleShape)
@@ -515,13 +627,7 @@ fun VideoPlayer(
 
                     // +10초 버튼
                     IconButton(
-                        onClick = {
-                            val maxDur = if (totalDuration > 0) totalDuration else exoPlayer.duration
-                            val target = (exoPlayer.currentPosition + 10000L).coerceAtMost(maxDur)
-                            exoPlayer.seekTo(target)
-                            currentPosition = target
-                            showRightSeekAnim = true
-                        },
+                        onClick = { seekBy(1) },
                         modifier = Modifier
                             .size(50.dp)
                             .background(Color.Black.copy(alpha = 0.5f), CircleShape)
@@ -531,6 +637,22 @@ fun VideoPlayer(
                             contentDescription = stringResource(R.string.viewer_video_forward_10),
                             tint = Color.White,
                             modifier = Modifier.size(28.dp)
+                        )
+                    }
+
+                    // 다음 파일
+                    IconButton(
+                        onClick = { onNext?.invoke() },
+                        enabled = onNext != null,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                    ) {
+                        Icon(
+                            Icons.Filled.SkipNext,
+                            contentDescription = stringResource(R.string.viewer_video_next_file),
+                            tint = if (onNext != null) Color.White else Color.White.copy(alpha = 0.3f),
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }

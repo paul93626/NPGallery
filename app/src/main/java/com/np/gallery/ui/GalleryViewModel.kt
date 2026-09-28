@@ -699,6 +699,15 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         prefs.edit().putInt(KEY_COLUMNS, v).apply()
     }
 
+    // 목록 보기를 켠 화면 키 집합 (MediaListScreen.TIMELINE / ALBUM / EXPLORER). 화면마다 따로 기억한다.
+    val listModeScreens = MutableStateFlow<Set<String>>(prefs.getStringSet(KEY_LIST_MODE_SCREENS, null)?.toSet() ?: emptySet())
+
+    fun setListMode(screen: String, enabled: Boolean) {
+        val next = if (enabled) listModeScreens.value + screen else listModeScreens.value - screen
+        listModeScreens.value = next
+        prefs.edit().putStringSet(KEY_LIST_MODE_SCREENS, next).apply()
+    }
+
     fun setThemePalette(palette: ThemePalette) {
         themePalette.value = palette
         // 일반 팔레트 선택 시 커스텀 팔레트 비활성화
@@ -1994,6 +2003,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         private const val SYSTEM_TRASH_RETENTION_DAYS = 30 // Android MediaStore 휴지통 기본 만료
         private const val PREFS_SECURE_NAME = "np_gallery_secure" // res/xml/backup_rules.xml, data_extraction_rules.xml 에서 백업 제외
         private const val KEY_COLUMNS = "columns"
+        private const val KEY_LIST_MODE_SCREENS = "list_mode_screens"
         private const val KEY_SORT = "sort"
         private const val KEY_FOLDER_SORT = "folder_sort"
         private const val KEY_SHOW_HIDDEN = "show_hidden"

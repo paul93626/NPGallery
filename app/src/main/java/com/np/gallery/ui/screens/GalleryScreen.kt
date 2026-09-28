@@ -245,7 +245,9 @@ fun GalleryScreen(
                                         pickerMode = pickerMode,
                                         allowMultiple = allowMultiple,
                                         onPickItems = onPickItems,
-                                        mimeTypeFilter = mimeTypeFilter
+                                        mimeTypeFilter = mimeTypeFilter,
+                                        listScreen = if (currentFilter == null) com.np.gallery.ui.components.MediaListScreen.TIMELINE
+                                            else com.np.gallery.ui.components.MediaListScreen.ALBUM
                                     )
                                 }
                             }

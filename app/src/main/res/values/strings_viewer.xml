@@ -50,9 +50,11 @@
     <string name="viewer_zoom_reset_hint">%1$sx (탭하여 초기화)</string>
 
     <!-- 동영상 플레이어 -->
-    <string name="viewer_video_seek_seconds">10초</string>
+    <string name="viewer_video_seek_seconds">%1$d초</string>
     <string name="viewer_video_rewind_10">10초 뒤로</string>
     <string name="viewer_video_forward_10">10초 앞으로</string>
+    <string name="viewer_video_previous_file">이전 파일</string>
+    <string name="viewer_video_next_file">다음 파일</string>
     <string name="viewer_video_pause">일시정지</string>
     <string name="viewer_video_play">재생</string>
     <string name="viewer_video_repeat">반복 재생</string>

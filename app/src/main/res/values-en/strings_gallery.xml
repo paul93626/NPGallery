@@ -116,6 +116,9 @@
     <string name="gallery_folder_empty">This folder is empty</string>
     <string name="gallery_explorer_section_subfolders">Subfolders · %1$s</string>
     <string name="gallery_explorer_section_files">Files in this folder · %1$s</string>
+    <string name="gallery_view_as_list">View as list</string>
+    <string name="gallery_view_as_grid">View as grid</string>
+    <string name="gallery_list_duration_unknown">Unknown length</string>
     <!-- Folder counts: %1$s is the number with thousands separators -->
     <plurals name="gallery_count_photos">
         <item quantity="one">%1$s photo</item>

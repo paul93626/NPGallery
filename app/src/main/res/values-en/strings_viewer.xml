@@ -50,9 +50,11 @@
     <string name="viewer_zoom_reset_hint">%1$sx (tap to reset)</string>
 
     <!-- Video player -->
-    <string name="viewer_video_seek_seconds">10s</string>
+    <string name="viewer_video_seek_seconds">%1$ds</string>
     <string name="viewer_video_rewind_10">Back 10 seconds</string>
     <string name="viewer_video_forward_10">Forward 10 seconds</string>
+    <string name="viewer_video_previous_file">Previous file</string>
+    <string name="viewer_video_next_file">Next file</string>
     <string name="viewer_video_pause">Pause</string>
     <string name="viewer_video_play">Play</string>
     <string name="viewer_video_repeat">Repeat</string>

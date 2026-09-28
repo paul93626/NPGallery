@@ -289,7 +289,8 @@ fun ViewerScreen(
     }
 
     // 중요: 줌 상태(scale > 1.05f)이거나 슬라이드쇼 중일 때만 페이징 스크롤 비활성화 (CROP/ORIGINAL 모드에서도 좌우 스와이프로 사진 이동 지원)
-    val canUserScroll = currentScale <= 1.05f && !isSlideshowActive
+    // 영상에서는 좌우 스와이프가 재생 위치 탐색이므로 페이저 스와이프를 끈다 (이전/다음은 플레이어 버튼으로)
+    val canUserScroll = currentScale <= 1.05f && !isSlideshowActive && !currentItem.isVideo
 
     Box(
         modifier = Modifier
@@ -327,6 +328,12 @@ fun ViewerScreen(
                                 currentScale = newScale
                             }
                         },
+                        onPrevious = if (page > 0) {
+                            { coroutineScope.launch { pagerState.animateScrollToPage(page - 1) } }
+                        } else null,
+                        onNext = if (page < items.size - 1) {
+                            { coroutineScope.launch { pagerState.animateScrollToPage(page + 1) } }
+                        } else null,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
