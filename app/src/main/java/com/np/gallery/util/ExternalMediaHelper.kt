@@ -14,6 +14,20 @@ import java.io.File
 object ExternalMediaHelper {
 
     /**
+     * 외부 앱에 넘길 수 있는 Uri로 변환. file:// 을 그대로 넘기면 FileUriExposedException이 나므로
+     * FileProvider content:// 로 바꾼다. 숨김(.nomedia) 폴더 항목은 MediaStore URI가 남아 있어도
+     * 다른 앱이 열지 못하므로 실제 파일 경로로 FileProvider URI를 만든다.
+     */
+    fun shareableUri(context: Context, item: MediaItem): Uri {
+        val path = when {
+            item.uri.scheme == "file" -> item.uri.path
+            item.isHidden && item.fullPath.isNotBlank() -> item.fullPath
+            else -> null
+        } ?: return item.uri
+        return androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(path))
+    }
+
+    /**
      * 외부 앱에서 사진/동영상 열기 요청(ACTION_VIEW)인지 판별
      */
     fun isViewIntent(intent: Intent?): Boolean {

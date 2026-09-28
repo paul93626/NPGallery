@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 탐색기/숨김 폴더 항목(file:// URI)을 외부 앱에 공유할 때 content:// 로 바꾸기 위한 경로.
+     SD 카드 등 외부 저장소 전체를 다뤄야 해서 root-path 사용 -->
+<paths>
+    <root-path name="root" path="/" />
+</paths>

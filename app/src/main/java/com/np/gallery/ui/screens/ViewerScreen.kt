@@ -101,6 +101,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.repeatCount
 import com.np.gallery.R
+import com.np.gallery.util.ExternalMediaHelper
 import com.np.gallery.model.ExifHelper
 import com.np.gallery.model.MediaDetails
 import com.np.gallery.model.MediaItem
@@ -735,7 +736,7 @@ fun ViewerScreen(
                                 type = currentItem.mimeType.ifBlank {
                                     if (currentItem.isVideo) "video/*" else "image/*"
                                 }
-                                putExtra(Intent.EXTRA_STREAM, currentItem.uri)
+                                putExtra(Intent.EXTRA_STREAM, ExternalMediaHelper.shareableUri(context, currentItem))
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                             context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.share)))
@@ -754,7 +755,7 @@ fun ViewerScreen(
                     IconButton(onClick = {
                         try {
                             val editIntent = Intent(Intent.ACTION_EDIT).apply {
-                                setDataAndType(currentItem.uri, currentItem.mimeType)
+                                setDataAndType(ExternalMediaHelper.shareableUri(context, currentItem), currentItem.mimeType)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                             context.startActivity(Intent.createChooser(editIntent, context.getString(R.string.viewer_edit_chooser)))

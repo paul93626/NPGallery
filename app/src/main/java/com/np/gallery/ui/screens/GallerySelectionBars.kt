@@ -50,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.np.gallery.R
+import com.np.gallery.util.ExternalMediaHelper
 import com.np.gallery.model.MediaItem
 import com.np.gallery.model.ViewMode
 import com.np.gallery.ui.ClipboardState
@@ -111,18 +112,22 @@ internal fun GallerySelectionTopBar(
             IconButton(onClick = {
                 // 탐색기/뷰어에서 고른 항목도 포함되도록 선택 목록 전체에서 가져옴
                 val picked = vm.getSelectedMediaItems()
-                val uris = ArrayList(picked.map { it.uri })
-                if (uris.isNotEmpty()) {
-                    val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                        type = when {
-                            picked.all { !it.isVideo } -> "image/*"
-                            picked.all { it.isVideo } -> "video/*"
-                            else -> "*/*"
+                if (picked.isNotEmpty()) {
+                    try {
+                        val uris = ArrayList(picked.map { ExternalMediaHelper.shareableUri(context, it) })
+                        val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                            type = when {
+                                picked.all { !it.isVideo } -> "image/*"
+                                picked.all { it.isVideo } -> "video/*"
+                                else -> "*/*"
+                            }
+                            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
-                        putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        context.startActivity(Intent.createChooser(send, shareChooserTitle))
+                    } catch (e: Exception) {
+                        Toast.makeText(context, context.getString(R.string.viewer_share_failed, e.message), Toast.LENGTH_SHORT).show()
                     }
-                    context.startActivity(Intent.createChooser(send, shareChooserTitle))
                 }
             }) {
                 Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.share))
