@@ -19,6 +19,7 @@
 # Signing (never commit keystores!)
 *.jks
 *.keystore
+/signing.properties
 
 # Local test screenshots / tool output
 /screen_*.png

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -37,12 +39,26 @@ android {
         kotlinCompilerExtensionVersion = "1.5.14"
     }
 
+    // 릴리스 서명 키: 프로젝트 루트의 signing.properties + np-gallery-release.jks (git 제외,
+    // 암호화 백업은 tools\backup-signing-key.ps1). 없으면 debug 키로 서명한다.
+    val signingProps = rootProject.file("signing.properties").takeIf { it.exists() }?.let { f ->
+        Properties().apply { f.inputStream().use { load(it) } }
+    }
+    signingConfigs {
+        if (signingProps != null) create("release") {
+            storeFile = rootProject.file(signingProps.getProperty("storeFile"))
+            storePassword = signingProps.getProperty("storePassword")
+            keyAlias = signingProps.getProperty("keyAlias")
+            keyPassword = signingProps.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
             // R8 코드 축소·리소스 축소. 규칙은 app/proguard-rules.pro, 복원용 매핑은 build/outputs/mapping/release/mapping.txt
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
