@@ -16,6 +16,8 @@ assert 'generation == hiddenLockGeneration.value' in s
 assert 'PublicationGuard.permits(currentGen, loadGeneration.get()' in s
 assert 'snapshot.filterNot { it.isHidden }' in s
 assert 'ids.filter(::selectableId)' in s
+assert 'getSelectedMediaItems(): List<MediaItem> = synchronized(hiddenAccessLock)' in s
+assert 'ids.mapNotNull { allKnown[it] }.filter { showHidden.value || !it.isHidden }' in s
 physical = read('data/PhysicalFolderBrowser.kt')
 assert 'if (isDirHidden && !showHidden) return emptyList()' in physical
 assert 'isHidden = isDirHidden || file.name.startsWith' in physical

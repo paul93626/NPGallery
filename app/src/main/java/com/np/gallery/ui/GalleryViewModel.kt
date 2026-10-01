@@ -822,7 +822,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     /** Synchronously revoke private projections before any asynchronous reload. */
     fun lockHidden() = synchronized(hiddenAccessLock) {
-        if (!hasHiddenPassword.value || !showHidden.value) return
+        if (!hasHiddenPassword.value || !showHidden.value) return@synchronized
         showHidden.value = false
         hiddenSessionJob?.cancel()
         hiddenSessionJob = null
@@ -1023,15 +1023,15 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun getSelectedMediaItems(): List<MediaItem> {
+    fun getSelectedMediaItems(): List<MediaItem> = synchronized(hiddenAccessLock) {
         val ids = _selection.value
-        if (ids.isEmpty()) return emptyList()
+        if (ids.isEmpty()) return@synchronized emptyList()
         val allKnown = mutableMapOf<Long, MediaItem>()
         _items.value.forEach { allKnown[it.id] = it }
         // explorerMediaCache에는 탐색기에서 표시된 모든 파일이 캐시됨
         explorerMediaCache.forEach { (k, v) -> allKnown[k] = v }
         currentViewerItems.value?.forEach { allKnown[it.id] = it }
-        return ids.mapNotNull { allKnown[it] }
+        ids.mapNotNull { allKnown[it] }.filter { showHidden.value || !it.isHidden }
     }
 
 
