@@ -6,6 +6,8 @@ b=r/'app/src/main/java/com/np/gallery'
 read=lambda p:(b/p).read_text()
 s=read('ui/GalleryViewModel.kt')
 assert '!securePrefs.contains(KEY_HIDDEN_PASSWORD) && prefs.getBoolean(KEY_SHOW_HIDDEN, false)' in s
+assert 'if (!show && hasHiddenPassword.value && showHidden.value) { lockHidden(); return }' in s
+assert 'if (showHidden.value) setShowHidden(true) else _trashItems.value = emptyList()' in s
 assert 'fun lockHidden()' in s and 'hiddenLockGeneration.value += 1' in s
 assert 'if (hasHiddenPassword.value && !showHidden.value)' in s
 trashUi = read('ui/components/TrashDialog.kt')
