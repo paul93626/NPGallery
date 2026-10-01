@@ -41,7 +41,9 @@ fun FavoritesScreen(
     navController: NavController,
     vm: GalleryViewModel = viewModel()
 ) {
-    val favoriteItems by vm.favoriteItems.collectAsState()
+    val favoriteItemsSnapshot by vm.favoriteItems.collectAsState()
+    val favoriteItemsHiddenVisible by vm.showHidden.collectAsState()
+    val favoriteItems = if (favoriteItemsHiddenVisible) favoriteItemsSnapshot else favoriteItemsSnapshot.filterNot { it.isHidden }
     val columns by vm.columns.collectAsState()
 
     Scaffold(
@@ -130,3 +132,4 @@ fun FavoritesScreen(
         }
     }
 }
+

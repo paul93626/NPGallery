@@ -352,4 +352,56 @@ class TrashManagerTest {
         val remaining = trashManager.getTrashItems()
         assertEquals(0, remaining.size)
     }
+    @Test
+    fun preparedJournalRecoversCrashAfterRenameBeforeManifest() = runBlocking {
+        val original = File(testBaseDir, "original.jpg").apply { writeText("fixture payload") }
+        val target = File(trashManager.trashDir, "unique-crash.jpg")
+        val entry = TrashItem(77, original.absolutePath, target.absolutePath, "original.jpg", "image/jpeg",
+            false, System.currentTimeMillis(), original.length(), uuid = "crash-fixture")
+        trashManager.writeMoveJournal(entry, "prepared")
+        assertTrue(original.renameTo(target)) // Simulated process death immediately after this line.
+        val fresh = TrashManager(fakeContext)
+        val recovered = fresh.loadManifestLocked()
+        assertEquals(listOf(entry.uuid), recovered.map { it.uuid })
+        assertEquals("fixture payload", target.readText())
+        assertFalse(fresh.moveJournal(entry.uuid).exists())
+        assertEquals(1, fresh.loadManifestLocked().size) // Repeated recovery is idempotent.
+    }
+
+    @Test
+    fun readyJournalPreservesOriginalAndAdoptsCompleteDuplicate() {
+        val original = File(testBaseDir, "preserve.jpg").apply { writeText("original") }
+        val target = File(trashManager.trashDir, "unique-copy.jpg").apply { writeText("original") }
+        val entry = TrashItem(78, original.absolutePath, target.absolutePath, "preserve.jpg", "image/jpeg",
+            false, 1L, target.length(), uuid = "copy-fixture")
+        trashManager.writeMoveJournal(entry, "ready")
+        val recovered = trashManager.loadManifestLocked()
+        assertTrue(original.exists())
+        assertEquals("original", original.readText())
+        assertEquals(1, recovered.size)
+        assertTrue(recovered.single().dateDeleted > entry.dateDeleted)
+    }
+
+    @Test
+    fun preparedJournalDoesNotAdoptIncompleteCopyOrTouchSource() {
+        val original = File(testBaseDir, "source.jpg").apply { writeText("complete original") }
+        val target = File(trashManager.trashDir, "partial.jpg").apply { writeText("part") }
+        val entry = TrashItem(79, original.absolutePath, target.absolutePath, "source.jpg", "image/jpeg",
+            false, System.currentTimeMillis(), original.length(), uuid = "partial-fixture")
+        trashManager.writeMoveJournal(entry, "prepared")
+        assertTrue(trashManager.loadManifestLocked().isEmpty())
+        assertEquals("complete original", original.readText())
+        assertEquals("part", target.readText())
+        assertTrue(trashManager.moveJournal(entry.uuid).exists())
+    }
+
+    @Test
+    fun corruptedManifestDoesNotReturnFalseEmptyTrash() = runBlocking {
+        trashManager.metadataFile.writeText("broken")
+        trashManager.backupFile.writeText("broken too")
+        try { trashManager.getTrashItems(); fail("must surface corruption") } catch (_: ManifestCorruptedException) { }
+        assertEquals("broken", trashManager.metadataFile.readText())
+    }
+
 }
+

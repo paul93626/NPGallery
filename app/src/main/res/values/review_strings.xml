@@ -1,0 +1,16 @@
+<resources>
+    <string name="viewer_preparing">미디어를 준비하고 있어요</string>
+    <string name="viewer_prepare_failed">미디어를 준비하지 못했어요. 권한과 파일을 확인하고 다시 시도하세요.</string>
+    <string name="viewer_retry">다시 시도</string>
+    <string name="trash_load_failed">휴지통 복구 기록을 읽지 못했어요. 파일은 보존되어 있으며 빈 휴지통으로 처리하지 않습니다.</string>
+    <string name="recent_undo_until_next">최근 작업 되돌리기 · 다음 작업 전까지</string>
+    <string name="hidden_boundary_hint">앱 안에서 숨김 파일을 가립니다. 파일 암호화 기능은 아닙니다.</string>
+    <string name="hidden_session_open">숨김 열림 · 백그라운드 또는 3분 후 다시 잠금</string>
+    <string name="hidden_session_closed">숨김 잠김</string>
+    <string name="hidden_lock_now">지금 잠그기</string>
+    <string name="reduce_motion">모션 줄이기</string>
+    <string name="opaque_surfaces">불투명한 읽기 화면</string>
+    <string name="accessibility_visual_hint">시스템 모션 설정도 따릅니다. 읽기 화면은 배경 사진과 투명 효과만 잠시 숨기며 저장한 테마는 유지합니다.</string>
+    <string name="viewer_permission_lost">파일 접근 권한이 없어요. 권한을 확인한 뒤 다시 시도하세요.</string>
+    <string name="viewer_decode_failed">이 미디어를 읽지 못했어요. 파일 상태나 형식을 확인해 주세요.</string>
+</resources>

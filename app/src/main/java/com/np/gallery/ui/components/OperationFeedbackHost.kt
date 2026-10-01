@@ -42,34 +42,64 @@ import com.np.gallery.data.OperationKind
 import com.np.gallery.data.OperationProgress
 import com.np.gallery.ui.GalleryViewModel
 import com.np.gallery.ui.OperationSnackbar
-import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 
-/** 되돌리기 스낵바 표시 시간. SnackbarDuration.Short는 접근성 설정에 따라 늘어나서 직접 잰다. */
+/** Baseline only: system accessibility timeout and focused/hovered controls take priority. */
 private const val UNDO_SNACKBAR_MS = 4_000L
 
 /**
  * 여러 항목 파일 작업의 진행 카드(작업명 · 진행 막대 · "12 / 340" · 취소)와
  * 결과 스낵바("N개 이동됨" + 되돌리기)를 화면 하단에 띄운다.
- * 진행 카드는 5개 이상이고 300ms 넘게 걸리는 작업에만 나타난다(ViewModel이 거름).
+ * 진행 카드는 항목 수와 관계없이 300ms 넘게 걸리는 작업에 나타난다.
  */
 @Composable
 fun OperationFeedbackHost(vm: GalleryViewModel, modifier: Modifier = Modifier) {
+    val reducedMotion = LocalReducedMotion.current
     val progress by vm.operationProgress.collectAsState()
     val snackbar by vm.operationSnackbar.collectAsState()
+    val recentUndo by vm.recentUndo.collectAsState()
     val hostState = remember { SnackbarHostState() }
 
+    val accessibility = LocalAccessibilityManager.current
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    var focused by remember { mutableStateOf(false) }
+    val holdTimeout by rememberUpdatedState(hovered || focused)
     val current = snackbar
     val message = current?.let { snackbarMessage(it) }
     val undoLabel = stringResource(R.string.core_op_undo)
     LaunchedEffect(current?.id) {
         if (current == null || message == null) return@LaunchedEffect
-        // 시간이 지나면 showSnackbar 코루틴이 취소되며 스낵바도 닫힌다
-        val result = withTimeoutOrNull(UNDO_SNACKBAR_MS) {
-            hostState.showSnackbar(
-                message = message,
-                actionLabel = if (current.canUndo) undoLabel else null,
-                duration = SnackbarDuration.Indefinite
-            )
+        val timeout = accessibility?.calculateRecommendedTimeoutMillis(
+            originalTimeoutMillis = UNDO_SNACKBAR_MS,
+            containsIcons = false, containsText = true, containsControls = current.canUndo
+        ) ?: UNDO_SNACKBAR_MS
+        val result = coroutineScope {
+            val response = async {
+                hostState.showSnackbar(
+                    message = message,
+                    actionLabel = if (current.canUndo) undoLabel else null,
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Indefinite
+                )
+            }
+            var remaining = timeout
+            while (!response.isCompleted && remaining > 0) {
+                delay(100)
+                if (!holdTimeout) remaining -= 100
+            }
+            if (!response.isCompleted) hostState.currentSnackbarData?.dismiss()
+            response.await()
         }
         if (result == SnackbarResult.ActionPerformed) vm.undoLastOperation(current.id)
         else vm.dismissOperationSnackbar(current.id)
@@ -84,11 +114,19 @@ fun OperationFeedbackHost(vm: GalleryViewModel, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
     ) {
-        SnackbarHost(hostState)
+        SnackbarHost(hostState, Modifier.onFocusChanged { focused = it.hasFocus }.focusGroup().hoverable(hover))
+        if (snackbar == null && progress == null) recentUndo?.let { recent ->
+            Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
+                TextButton(onClick = { vm.undoLastOperation(recent.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.recent_undo_until_next))
+                }
+            }
+        }
         AnimatedVisibility(
             visible = progress != null,
-            enter = fadeIn() + slideInVertically { it / 2 },
-            exit = fadeOut() + slideOutVertically { it / 2 }
+            enter = if (reducedMotion) androidx.compose.animation.EnterTransition.None else
+                fadeIn(androidx.compose.animation.core.tween(160)) + slideInVertically(androidx.compose.animation.core.tween(160)) { 8 },
+            exit = if (reducedMotion) androidx.compose.animation.ExitTransition.None else fadeOut(androidx.compose.animation.core.tween(120))
         ) {
             lastProgress.value?.let { p -> OperationProgressCard(p, onCancel = vm::cancelOperation) }
         }
@@ -130,7 +168,8 @@ private fun OperationProgressCard(progress: OperationProgress, onCancel: () -> U
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
                 }
-                LinearProgressIndicator(
+                if (progress.total <= 1) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                else LinearProgressIndicator(
                     progress = { progress.fraction },
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -174,3 +213,4 @@ private fun snackbarMessage(event: OperationSnackbar): String? = when (event.kin
     }
     OperationKind.RENAME -> null // 이름 변경은 기존 토스트로 알린다
 }
+

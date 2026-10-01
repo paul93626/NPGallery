@@ -57,7 +57,9 @@ fun AlbumsScreen(
     navController: NavController,
     vm: GalleryViewModel = viewModel()
 ) {
-    val albums by vm.albums.collectAsState()
+    val albumsSnapshot by vm.albums.collectAsState()
+    val albumsHiddenVisible by vm.showHidden.collectAsState()
+    val albums = if (albumsHiddenVisible) albumsSnapshot else albumsSnapshot.filterNot { it.isHidden }
     val albumViewMode by vm.albumViewMode.collectAsState()
 
     Scaffold(
@@ -326,3 +328,4 @@ private fun AlbumListItem(
         }
     }
 }
+

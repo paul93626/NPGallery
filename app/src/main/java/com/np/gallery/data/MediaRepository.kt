@@ -832,6 +832,8 @@ class MediaRepository(context: Context) {
 
     fun isFolderHidden(folderPath: String): Boolean {
         if (folderPath.isBlank()) return false
+        val canonical = runCatching { File(folderPath).canonicalPath }.getOrDefault(folderPath)
+        if (canonical != folderPath && isFolderHidden(canonical)) return true
         val cached = folderHiddenCache[folderPath]
         if (cached != null) return cached
 
@@ -1048,3 +1050,4 @@ class MediaRepository(context: Context) {
         private const val KEY_PENDING_SCAN_PATHS = "pending_scan_paths"
     }
 }
+

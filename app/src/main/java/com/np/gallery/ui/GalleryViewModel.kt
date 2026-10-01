@@ -40,6 +40,7 @@ import org.json.JSONObject
 import com.np.gallery.ui.theme.ThemePalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -131,6 +132,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     // 정렬 상태 & 숨김 파일 표시 상태
     val sortOrder = MutableStateFlow(loadSort())
     val showHidden = MutableStateFlow(loadShowHidden())
+    private val hiddenAccessLock = Any()
+    val hiddenLockGeneration = MutableStateFlow(0L)
+    private var hiddenSessionJob: kotlinx.coroutines.Job? = null
     val hasHiddenPassword = MutableStateFlow(securePrefs.contains(KEY_HIDDEN_PASSWORD))
 
     // QP Gallery 시그니처: 앱 내 커스텀 배경화면 및 투명도 설정
@@ -139,6 +143,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     val appBackgroundScale = MutableStateFlow(prefs.getFloat(KEY_APP_BG_SCALE, 1f))
     val appBackgroundOffsetX = MutableStateFlow(prefs.getFloat(KEY_APP_BG_OFFSET_X, 0f))
     val appBackgroundOffsetY = MutableStateFlow(prefs.getFloat(KEY_APP_BG_OFFSET_Y, 0f))
+    val reduceMotion = MutableStateFlow(prefs.getBoolean("reduce_motion", false))
+    val opaqueSurfaces = MutableStateFlow(prefs.getBoolean("opaque_surfaces", false))
     val folderCardAlpha = MutableStateFlow(prefs.getFloat(KEY_FOLDER_CARD_ALPHA, 1.0f))
 
     // 표시 설정 (영속화)
@@ -223,8 +229,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private val _operationProgress = MutableStateFlow<OperationProgress?>(null)
     val operationProgress: StateFlow<OperationProgress?> = _operationProgress.asStateFlow()
 
+    val trashLoadFailed = MutableStateFlow(false)
     private val _operationSnackbar = MutableStateFlow<OperationSnackbar?>(null)
     val operationSnackbar: StateFlow<OperationSnackbar?> = _operationSnackbar.asStateFlow()
+    private val _recentUndo = MutableStateFlow<OperationSnackbar?>(null)
+    val recentUndo: StateFlow<OperationSnackbar?> = _recentUndo.asStateFlow()
 
     private val progressLock = Any()
     // 진행 카드를 차지한 작업. 동시에 두 번째 작업이 돌면 그 작업은 표시/취소 없이 조용히 진행한다.
@@ -363,7 +372,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     val currentViewerItems = MutableStateFlow<List<MediaItem>?>(null)
 
     // 뷰어 진입 시 스와이프 범위 목록을 계산한다. 폴더를 직접 읽을 수 있어 IO에서 실행(메인 스레드 정지 방지).
-    suspend fun prepareViewer(initialMediaId: Long): List<MediaItem> = withContext(Dispatchers.IO) {
+    private val viewerGeneration = AtomicLong()
+
+    suspend fun prepareViewer(initialMediaId: Long): List<MediaItem> {
+        val generation = viewerGeneration.incrementAndGet()
+        return withContext(Dispatchers.IO) {
         val result = run {
             val displayed = getCurrentlyDisplayedItems()
             if (displayed.any { it.id == initialMediaId }) return@run displayed
@@ -378,11 +391,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             if (item != null) return@run listOf(item)
             visibleItems.value
         }
-        currentViewerItems.value = result
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        if (generation == viewerGeneration.get()) currentViewerItems.value = result
         result
+        }
     }
 
     fun clearViewerItems() {
+        viewerGeneration.incrementAndGet()
         currentViewerItems.value = null
     }
 
@@ -563,7 +579,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun selectTreeFolder(node: com.np.gallery.model.FolderNode?) {
         clearSelection()
-        selectedTreeFolder.value = node
+        selectedTreeFolder.value = node?.takeIf { mayReadExplorer(File(it.absolutePath)) }
     }
 
     fun collapseAllTree() {
@@ -579,23 +595,34 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         return repository.getStorageRoot()
     }
 
+    fun mayReadExplorer(dir: File, generation: Long = hiddenLockGeneration.value): Boolean =
+        generation == hiddenLockGeneration.value && (showHidden.value || !repository.isFolderHidden(dir.absolutePath))
+
     fun getPhysicalSubFolders(parentDir: File): List<com.np.gallery.model.FolderNode> {
-        return repository.getPhysicalSubFolders(parentDir, showHidden.value, _items.value)
+        val generation = hiddenLockGeneration.value
+        if (!mayReadExplorer(parentDir, generation)) return emptyList()
+        val result = repository.getPhysicalSubFolders(parentDir, showHidden.value, _items.value)
+        return if (mayReadExplorer(parentDir, generation)) result else emptyList()
     }
 
     fun getMediaInPhysicalDir(dir: File): List<MediaItem> {
-        // 탐색기도 사용자가 고른 정렬을 따른다 (예전엔 폴더 안 사진이 항상 최신순으로 고정됐음)
-        val list = repository.getMediaInPhysicalDir(dir, _items.value, showHidden.value).sortedFor(sortOrder.value)
-        list.forEach { explorerMediaCache[it.id] = it }
-        return list
+        val generation = hiddenLockGeneration.value
+        val hidden = showHidden.value
+        if (!mayReadExplorer(dir, generation)) return emptyList()
+        val list = repository.getMediaInPhysicalDir(dir, _items.value, hidden).sortedFor(sortOrder.value)
+        return synchronized(hiddenAccessLock) {
+            if (!mayReadExplorer(dir, generation) || hidden != showHidden.value) emptyList()
+            else list.also { items -> items.forEach { explorerMediaCache[it.id] = it } }
+        }
     }
 
-    // 탐색기 화면이 표시 중인 폴더와 그 미디어 (UI가 IO에서 계산해 알려줌)
     private val explorerDisplayed = MutableStateFlow<Pair<String, List<MediaItem>>?>(null)
 
-    fun publishExplorerMedia(dir: File, media: List<MediaItem>) {
-        explorerDisplayed.value = dir.absolutePath to media
-    }
+    fun publishExplorerMedia(dir: File, media: List<MediaItem>, generation: Long = hiddenLockGeneration.value) =
+        synchronized(hiddenAccessLock) {
+            if (mayReadExplorer(dir, generation) && (showHidden.value || media.none { it.isHidden }))
+                explorerDisplayed.value = dir.absolutePath to media
+        }
 
     fun setQuery(q: String) {
         query.value = q
@@ -752,6 +779,16 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         prefs.edit().putString(KEY_ALBUM_VIEW_MODE, mode.name).apply()
     }
 
+    fun setReduceMotion(value: Boolean) {
+        reduceMotion.value = value
+        prefs.edit().putBoolean("reduce_motion", value).apply()
+    }
+
+    fun setOpaqueSurfaces(value: Boolean) {
+        opaqueSurfaces.value = value
+        prefs.edit().putBoolean("opaque_surfaces", value).apply()
+    }
+
     fun setSlideshowIntervalSeconds(seconds: Int) {
         val valid = if (seconds in listOf(2, 3, 5)) seconds else 3
         slideshowIntervalSeconds.value = valid
@@ -765,7 +802,42 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun setShowHidden(show: Boolean) {
         showHidden.value = show
-        prefs.edit().putBoolean(KEY_SHOW_HIDDEN, show).apply()
+        hiddenSessionJob?.cancel()
+        if (show && hasHiddenPassword.value) hiddenSessionJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(3 * 60 * 1000L)
+            lockHidden()
+        }
+        // A PIN unlock is process-only, never a persisted visibility preference.
+        if (hasHiddenPassword.value) prefs.edit().remove(KEY_SHOW_HIDDEN).apply()
+        else prefs.edit().putBoolean(KEY_SHOW_HIDDEN, show).apply()
+        load()
+    }
+
+    /** Synchronously revoke private projections before any asynchronous reload. */
+    fun lockHidden() = synchronized(hiddenAccessLock) {
+        if (!hasHiddenPassword.value || !showHidden.value) return
+        showHidden.value = false
+        hiddenSessionJob?.cancel()
+        hiddenSessionJob = null
+        prefs.edit().remove(KEY_SHOW_HIDDEN).apply()
+        clearViewerItems()
+        clearSelection()
+        clearUndo()
+        _clipboard.value = null
+        query.value = ""
+        albumFilter.value = null
+        _searchFilter.value = com.np.gallery.data.SearchFilter.DEFAULT
+        explorerMediaCache.clear()
+        repository.clearFolderHiddenCache()
+        currentExplorerPath.value = null
+        selectedTreeFolder.value = null
+        explorerDisplayed.value = null
+        treeExpandedPaths.value = emptySet()
+        _items.value = emptyList()
+        _albums.value = emptyList()
+        _folderTree.value = emptyList()
+        hiddenLockGeneration.value += 1
+        refreshCurrentExplorer()
         load()
     }
 
@@ -776,6 +848,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     fun setHiddenPassword(hash: String) {
         securePrefs.edit().putString(KEY_HIDDEN_PASSWORD, hash).apply()
         hasHiddenPassword.value = true
+        prefs.edit().remove(KEY_SHOW_HIDDEN).apply()
     }
 
     fun removeHiddenPassword() {
@@ -1600,7 +1673,10 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     // --- 휴지통(Trash) 관련 메서드 ---
     fun loadTrash() {
         viewModelScope.launch {
-            _trashItems.value = trashManager.getTrashItems()
+            try {
+                _trashItems.value = trashManager.getTrashItems()
+                trashLoadFailed.value = false
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { trashLoadFailed.value = true }
         }
     }
 
@@ -1687,16 +1763,17 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** 스낵바가 시간 초과·닫힘으로 사라짐 → 되돌리기 기회도 끝. */
+    /** Banner timeout does not remove the explicitly available recent action. */
     fun dismissOperationSnackbar(snackbarId: Long) {
         if (_operationSnackbar.value?.id != snackbarId) return
         _operationSnackbar.value = null
-        lastUndo = null
+        // Timeout only dismisses the banner. The recent action remains until the next file operation.
     }
 
     /** 스낵바의 '되돌리기'. 가장 최근 작업만 되돌린다. */
     fun undoLastOperation(snackbarId: Long) {
-        if (_operationSnackbar.value?.id != snackbarId) return
+        if (_operationSnackbar.value?.id != snackbarId && _recentUndo.value?.id != snackbarId) return
+        _recentUndo.value = null
         val record = lastUndo
         lastUndo = null
         _operationSnackbar.value = null
@@ -1767,6 +1844,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     /** 새 작업이 시작되면 이전 작업의 되돌리기는 사라진다. */
     private fun clearUndo() {
+        _recentUndo.value = null
         lastUndo = null
         _operationSnackbar.value = null
     }
@@ -1783,11 +1861,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             cancelled = cancelled,
             canUndo = record != null
         )
+        _recentUndo.value = _operationSnackbar.value?.takeIf { it.canUndo }
     }
 
     /**
      * [block]을 진행률·취소 가능한 작업으로 실행한다.
-     * 항목이 [com.np.gallery.data.PROGRESS_MIN_ITEMS]개 미만이거나 [PROGRESS_SHOW_DELAY_MS] 안에 끝나면 진행 카드를 띄우지 않는다.
+     * [PROGRESS_SHOW_DELAY_MS] 안에 끝나면 진행 카드를 띄우지 않는다. 단일 대용량 파일도 표시한다.
      * 이미 다른 작업이 진행 카드를 쓰고 있으면 이 작업은 표시 없이 진행한다.
      */
     private suspend fun <R> runTracked(kind: OperationKind, total: Int, block: suspend (OperationControl) -> R): R {
@@ -1934,7 +2013,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         prefs.getInt(KEY_SLIDESHOW_INTERVAL, 3)
 
     private fun loadShowHidden(): Boolean =
-        prefs.getBoolean(KEY_SHOW_HIDDEN, false)
+        !securePrefs.contains(KEY_HIDDEN_PASSWORD) && prefs.getBoolean(KEY_SHOW_HIDDEN, false)
 
     private fun loadFolderSort(): FolderSortOrder = runCatching {
         FolderSortOrder.valueOf(prefs.getString(KEY_FOLDER_SORT, FolderSortOrder.NAME.name)!!)
@@ -2026,4 +2105,5 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         const val KEY_HIDDEN_PASSWORD = "hidden_password"
     }
 }
+
 

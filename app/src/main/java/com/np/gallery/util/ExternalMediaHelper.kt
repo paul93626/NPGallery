@@ -158,7 +158,11 @@ object ExternalMediaHelper {
             orientation = 0,
             relativePath = "",
             fullPath = fullPath,
-            isHidden = false
+            isHidden = fullPath.split('/').any { it.startsWith(".") && it.length > 1 } ||
+                fullPath.takeIf { it.isNotBlank() }?.let { path ->
+                    generateSequence(File(path).parentFile) { it.parentFile }
+                        .any { File(it, ".nomedia").exists() }
+                } == true
         )
     }
 
@@ -196,3 +200,4 @@ object ExternalMediaHelper {
         return resultIntent
     }
 }
+

@@ -69,7 +69,7 @@
     <string name="core_op_progress_undo">Undoing</string>
     <string name="core_op_progress_count">%1$d / %2$d</string>
     <string name="core_op_cancel">Cancel</string>
-    <string name="core_op_cancelling">Cancelling…</string>
+    <string name="core_op_cancelling">Stop after the current file</string>
     <string name="core_op_cancelled">Operation cancelled. The original folder was left as it was.</string>
     <string name="core_op_moved">%1$d moved</string>
     <string name="core_op_copied">%1$d copied</string>
@@ -82,3 +82,4 @@
     <string name="core_op_undone_skipped">%1$d restored · %2$d skipped (original location taken or file missing)</string>
     <string name="core_op_undone_partial">Cancelled · %1$d of %2$d restored</string>
 </resources>
+

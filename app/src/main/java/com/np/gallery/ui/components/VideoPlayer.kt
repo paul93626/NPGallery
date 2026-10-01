@@ -43,6 +43,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -137,6 +141,10 @@ fun VideoPlayer(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
+    val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    var userWantsPlayback by remember(uri) { mutableStateOf(autoPlay) }
 
     // 가로 드래그 탐색 상태: 드래그 중 표시할 목표 위치와 시작 위치
     var isScrubbing by remember { mutableStateOf(false) }
@@ -144,9 +152,13 @@ fun VideoPlayer(
     var scrubTargetMs by remember { mutableLongStateOf(0L) }
 
     val exoPlayer = remember(context) {
-        ExoPlayer.Builder(context).build()
+        ExoPlayer.Builder(context)
+            .setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
     }
 
+    var playbackFailed by remember(uri) { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
     var currentPosition by remember { mutableLongStateOf(0L) }
     var totalDuration by remember { mutableLongStateOf(0L) }
@@ -200,12 +212,19 @@ fun VideoPlayer(
     // ExoPlayer 리스너 등록
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) { playbackFailed = true }
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
             }
 
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)
+                    userWantsPlayback = false
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
+                    playbackFailed = false
                     totalDuration = exoPlayer.duration.coerceAtLeast(0L)
                 }
             }
@@ -219,21 +238,20 @@ fun VideoPlayer(
         }
     }
 
-    // 미디어 설정 및 현재 활성화된 페이지일 때만 재생 (프리패치 오디오 누출 방지)
-    LaunchedEffect(uri, isCurrentPage) {
-        if (!isCurrentPage) {
-            exoPlayer.playWhenReady = false
-            exoPlayer.pause()
-            exoPlayer.seekTo(0)
-            scale = 1f
-            offset = Offset.Zero
-            onScaleChange(1f)
-        } else {
-            val mediaItem = MediaItem.fromUri(uri)
-            exoPlayer.setMediaItem(mediaItem)
-            exoPlayer.prepare()
-            exoPlayer.playWhenReady = autoPlay
+    // Preparation is separate from visibility: pause/resume never reloads or seeks.
+    LaunchedEffect(uri) {
+        exoPlayer.setMediaItem(MediaItem.fromUri(uri))
+        exoPlayer.prepare()
+    }
+    LaunchedEffect(uri, isCurrentPage, resumed, userWantsPlayback) {
+        exoPlayer.playWhenReady = isCurrentPage && resumed && userWantsPlayback
+    }
+    DisposableEffect(exoPlayer, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) exoPlayer.pause()
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // 재생 위치 실시간 갱신 루프
@@ -414,6 +432,18 @@ fun VideoPlayer(
             )
         }
 
+        if (playbackFailed) {
+            Column(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.85f)).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.viewer_decode_failed), color = Color.White)
+                androidx.compose.material3.Button(onClick = {
+                    playbackFailed = false
+                    exoPlayer.prepare()
+                    exoPlayer.playWhenReady = isCurrentPage && resumed && userWantsPlayback
+                }) { Text(stringResource(R.string.viewer_retry)) }
+            }
+        }
+
         // 비디오 확대 배율 표시 및 리셋 칩 (상단 중앙)
         AnimatedVisibility(
             visible = scale > 1.05f,
@@ -554,7 +584,7 @@ fun VideoPlayer(
 
         // 4. 오버레이 컨트롤 UI (화면 탭 시 상하단 바와 완벽 연동)
         AnimatedVisibility(
-            visible = isBarsVisible,
+            visible = isBarsVisible && !playbackFailed,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
@@ -605,12 +635,14 @@ fun VideoPlayer(
                     IconButton(
                         onClick = {
                             if (isPlaying) {
+                                userWantsPlayback = false
                                 exoPlayer.pause()
                             } else {
                                 if (exoPlayer.playbackState == Player.STATE_ENDED) {
                                     exoPlayer.seekTo(0)
                                 }
-                                exoPlayer.play()
+                                userWantsPlayback = true
+                                if (isCurrentPage && resumed) exoPlayer.play()
                             }
                         },
                         modifier = Modifier
@@ -856,3 +888,4 @@ private fun formatTime(millis: Long): String {
         String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
     }
 }
+

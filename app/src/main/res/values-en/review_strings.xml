@@ -1,0 +1,16 @@
+<resources>
+    <string name="viewer_preparing">Preparing media</string>
+    <string name="viewer_prepare_failed">Could not prepare media. Check the file and permission, then retry.</string>
+    <string name="viewer_retry">Retry</string>
+    <string name="trash_load_failed">Could not read trash recovery records. Files are preserved; this is not an empty trash.</string>
+    <string name="recent_undo_until_next">Undo recent action · until next operation</string>
+    <string name="hidden_boundary_hint">Hides private media inside this app. Files are not encrypted.</string>
+    <string name="hidden_session_open">Hidden media unlocked · locks on background or after 3 minutes</string>
+    <string name="hidden_session_closed">Hidden media locked</string>
+    <string name="hidden_lock_now">Lock now</string>
+    <string name="reduce_motion">Reduce motion</string>
+    <string name="opaque_surfaces">Opaque reading surfaces</string>
+    <string name="accessibility_visual_hint">System motion settings also apply. Reading surfaces hide decorative backgrounds and transparency without deleting your theme.</string>
+    <string name="viewer_permission_lost">File access is unavailable. Check permission and retry.</string>
+    <string name="viewer_decode_failed">Could not decode this media. Check the file and format.</string>
+</resources>

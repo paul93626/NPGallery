@@ -81,7 +81,10 @@ internal fun GalleryMediaGrid(
             }
     ) {
         // 타임라인을 실제로 볼 때만 구독 → 탐색기 모드 시작 시 날짜 그룹핑 계산을 하지 않음
-        val timelineItems by vm.timelineItems.collectAsState()
+        val timelineSnapshot by vm.timelineItems.collectAsState()
+        val timelineHiddenVisible by vm.showHidden.collectAsState()
+        val timelineItems = if (timelineHiddenVisible) timelineSnapshot else
+            timelineSnapshot.mapValues { (_, group) -> group.filterNot { it.isHidden } }.filterValues { it.isNotEmpty() }
         // 드래그 선택 범위는 화면에 보이는 미디어 순서 기준 (날짜 헤더 제외)
         val orderedIds = remember(groupByDate, timelineItems, visibleItems) {
             if (groupByDate) timelineItems.flatMap { (_, group) -> group.map { it.id } }
@@ -253,3 +256,4 @@ fun MediaItemCard(
         onLongClick = onLongClick
     )
 }
+

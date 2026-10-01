@@ -74,7 +74,7 @@ internal const val READABLE_SURFACE_ALPHA = 0.92f
 @Composable
 internal fun rememberHasAppBackground(vm: GalleryViewModel): Boolean {
     val appBackgroundUri by vm.appBackgroundUri.collectAsState()
-    return appBackgroundUri != null
+    return appBackgroundUri != null && !com.np.gallery.ui.components.LocalOpaqueSurfaces.current
 }
 
 // 배경 이미지 위 글자·헤더용 불투명 둥근 받침. enabled=false(배경 이미지 없음)면 아무것도 바꾸지 않는다.
@@ -313,7 +313,8 @@ internal fun GalleryAlbumsGrid(
     inSelection: Boolean,
     pickerMode: Boolean
 ) {
-    val folderCardAlpha by vm.folderCardAlpha.collectAsState()
+    val savedCardAlpha by vm.folderCardAlpha.collectAsState()
+    val folderCardAlpha = if (com.np.gallery.ui.components.LocalOpaqueSurfaces.current) 1f else savedCardAlpha
     val hasBackground = rememberHasAppBackground(vm)
     AlbumsGridView(
         albums = albums,
@@ -351,7 +352,8 @@ internal fun GalleryAlbumsList(
     inSelection: Boolean,
     pickerMode: Boolean
 ) {
-    val folderCardAlpha by vm.folderCardAlpha.collectAsState()
+    val savedCardAlpha by vm.folderCardAlpha.collectAsState()
+    val folderCardAlpha = if (com.np.gallery.ui.components.LocalOpaqueSurfaces.current) 1f else savedCardAlpha
     val hasBackground = rememberHasAppBackground(vm)
     AlbumsListView(
         albums = albums,
@@ -645,3 +647,4 @@ private fun AlbumsListView(
         }
     }
 }
+

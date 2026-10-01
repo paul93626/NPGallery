@@ -119,6 +119,7 @@ fun FolderExplorerScreen(
     val selectedTreeFolder by vm.selectedTreeFolder.collectAsState()
     val currentPath by vm.currentExplorerPath.collectAsState()
     val columns by vm.columns.collectAsState()
+    val hiddenVisible by vm.showHidden.collectAsState()
 
     Column(modifier = Modifier.fillMaxSize()) {
         // 뷰 모드에 따른 화면 렌더링 (상단 앱바 드롭다운 메뉴로 제어)
@@ -128,9 +129,9 @@ fun FolderExplorerScreen(
             FolderTreeView(
                 navController = navController,
                 vm = vm,
-                nodes = flattenedTreeNodes,
+                nodes = if (hiddenVisible) flattenedTreeNodes else flattenedTreeNodes.filter { vm.mayReadExplorer(File(it.absolutePath)) },
                 expandedPaths = treeExpandedPaths,
-                selectedFolder = selectedTreeFolder,
+                selectedFolder = selectedTreeFolder?.takeIf { hiddenVisible || vm.mayReadExplorer(File(it.absolutePath)) },
                 columns = columns,
                 pickerMode = pickerMode,
                 allowMultiple = allowMultiple,
@@ -177,19 +178,20 @@ private fun FolderTreeView(
     val hasBackground = rememberHasAppBackground(vm)
 
     // 선택된 폴더 내 미디어 목록 비동기 로드
-    var selectedMedia by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var selectedMedia by remember(selectedFolder) { mutableStateOf<List<MediaItem>>(emptyList()) }
     val allItems by vm.items.collectAsState()
     val explorerRefreshTrigger by vm.explorerRefreshTrigger.collectAsState()
     val sortOrder by vm.sortOrder.collectAsState()
 
     LaunchedEffect(selectedFolder, allItems, explorerRefreshTrigger, sortOrder) {
+        val generation = vm.hiddenLockGeneration.value
         if (selectedFolder != null) {
             withContext(Dispatchers.IO) {
                 val file = File(selectedFolder.absolutePath)
                 val media = if (file.exists()) vm.getMediaInPhysicalDir(file) else emptyList()
-                vm.publishExplorerMedia(file, media)
+                vm.publishExplorerMedia(file, media, generation)
                 withContext(Dispatchers.Main) {
-                    selectedMedia = media
+                    if (vm.mayReadExplorer(file, generation)) selectedMedia = media else selectedMedia = emptyList()
                 }
             }
         } else {
@@ -592,18 +594,21 @@ private fun DirectoryBrowserView(
         if (currentPath.isNullOrBlank()) internalStorageLabel else targetDir.name
     }
 
-    var currentFolders by remember { mutableStateOf<List<FolderNode>>(emptyList()) }
-    var currentMedia by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
-    var loadedDir by remember { mutableStateOf<File?>(null) }
+    val showHidden by vm.showHidden.collectAsState()
+    val readerGeneration by vm.hiddenLockGeneration.collectAsState()
+    var currentFolders by remember(targetDir, readerGeneration) { mutableStateOf<List<FolderNode>>(emptyList()) }
+    var currentMedia by remember(targetDir, readerGeneration) { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var loadedDir by remember(targetDir, readerGeneration) { mutableStateOf<File?>(null) }
 
     val allItems by vm.items.collectAsState()
-    val showHidden by vm.showHidden.collectAsState()
-    val folderCardAlpha by vm.folderCardAlpha.collectAsState()
+    val savedCardAlpha by vm.folderCardAlpha.collectAsState()
+    val folderCardAlpha = if (com.np.gallery.ui.components.LocalOpaqueSurfaces.current) 1f else savedCardAlpha
     val explorerRefreshTrigger by vm.explorerRefreshTrigger.collectAsState()
     val isLoading by vm.isLoading.collectAsState()
     val sortOrder by vm.sortOrder.collectAsState()
 
     LaunchedEffect(targetDir, allItems, showHidden, explorerRefreshTrigger, isLoading, sortOrder) {
+        val generation = vm.hiddenLockGeneration.value
         // 첫 MediaStore 로드가 끝나기 전에는 스캔하지 않음.
         // 예전에는 빈 목록으로 한 번, 로드 완료 후 또 한 번 — 시작 시 저장소 폴더를 두 번 훑었음.
         if (isLoading && allItems.isEmpty()) return@LaunchedEffect
@@ -612,11 +617,16 @@ private fun DirectoryBrowserView(
             ensureActive()
             val media = vm.getMediaInPhysicalDir(targetDir)
             ensureActive()
-            vm.publishExplorerMedia(targetDir, media)
+            vm.publishExplorerMedia(targetDir, media, generation)
             withContext(Dispatchers.Main) {
-                currentFolders = folders
-                currentMedia = media
-                loadedDir = targetDir
+                if (vm.mayReadExplorer(targetDir, generation)) {
+                    currentFolders = folders
+                    currentMedia = media
+                    loadedDir = targetDir
+                } else {
+                    currentFolders = emptyList()
+                    currentMedia = emptyList()
+                }
             }
         }
     }
@@ -1033,3 +1043,4 @@ private fun ExplorerMediaCard(
         videoBadgeAboveSelection = true
     )
 }
+

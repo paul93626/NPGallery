@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -45,12 +46,15 @@ import com.np.gallery.R
 // 첫 로딩 동안 폴더 카드 자리를 미리 채우는 스켈레톤 (빈 화면·"항목 없음" 깜빡임 대신)
 @Composable
 fun SkeletonGrid(columns: Int, modifier: Modifier = Modifier) {
-    val pulse by rememberInfiniteTransition(label = "skeleton").animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-        label = "skeletonAlpha"
-    )
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
+    val reduced = LocalReducedMotion.current || !lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    val pulse = if (reduced) 1f else {
+        val animated by rememberInfiniteTransition(label = "skeleton").animateFloat(
+            initialValue = 0.45f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "skeletonAlpha")
+        animated
+    }
     val tile = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
@@ -91,7 +95,7 @@ fun MediaTypeChips(selected: String?, onSelect: (String?) -> Unit, modifier: Mod
                 label = { Text(label) },
                 shape = CircleShape,
                 colors = FilterChipDefaults.filterChipColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalOpaqueSurfaces.current) 1f else 0.55f)
                 )
             )
         }
@@ -105,7 +109,7 @@ class PillTab(val label: String, val icon: ImageVector, val selected: Boolean, v
 fun FloatingPillNav(tabs: List<PillTab>, modifier: Modifier = Modifier) {
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (LocalOpaqueSurfaces.current) 1f else 0.9f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
         shadowElevation = 6.dp,
         modifier = modifier
@@ -135,3 +139,4 @@ fun FloatingPillNav(tabs: List<PillTab>, modifier: Modifier = Modifier) {
         }
     }
 }
+

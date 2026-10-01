@@ -67,7 +67,8 @@ class OperationControlTest {
     @Test
     fun progressIsShownOnlyForFiveOrMoreItems() {
         assertFalse(shouldTrackProgress(0))
-        assertFalse(shouldTrackProgress(4))
+        assertTrue(shouldTrackProgress(1))
+        assertTrue(shouldTrackProgress(4))
         assertTrue(shouldTrackProgress(5))
         assertTrue(shouldTrackProgress(340))
     }
@@ -79,3 +80,4 @@ class OperationControlTest {
         assertEquals(1f, OperationProgress(OperationKind.TRASH, 12, 10).fraction, 0f)
     }
 }
+

@@ -88,13 +88,17 @@ fun GalleryScreen(
     onPickItems: (List<MediaItem>) -> Unit = {},
     onCancelPicker: () -> Unit = {}
 ) {
-    val visibleItems by vm.visibleItems.collectAsState()
+    val visibleItemsSnapshot by vm.visibleItems.collectAsState()
+    val visibleItemsHiddenVisible by vm.showHidden.collectAsState()
+    val visibleItems = if (visibleItemsHiddenVisible) visibleItemsSnapshot else visibleItemsSnapshot.filterNot { it.isHidden }
     val selection by vm.selection.collectAsState()
     val columns by vm.columns.collectAsState()
     val isLoading by vm.isLoading.collectAsState()
     val albumFilter by vm.albumFilter.collectAsState()
     val viewMode by vm.viewMode.collectAsState()
-    val albums by vm.sortedAlbums.collectAsState()
+    val albumsSnapshot by vm.sortedAlbums.collectAsState()
+    val albumsHiddenVisible by vm.showHidden.collectAsState()
+    val albums = if (albumsHiddenVisible) albumsSnapshot else albumsSnapshot.filterNot { it.isHidden }
     val mimeTypeFilter by vm.mimeTypeFilter.collectAsState()
 
     val selectedFolders by vm.selectedFolders.collectAsState()
@@ -102,7 +106,8 @@ fun GalleryScreen(
     val totalSelectedCount = selection.size + selectedFolders.size
     val inSelection = totalSelectedCount > 0
 
-    val appBackgroundUri by vm.appBackgroundUri.collectAsState()
+    val savedBackgroundUri by vm.appBackgroundUri.collectAsState()
+    val appBackgroundUri = savedBackgroundUri.takeUnless { com.np.gallery.ui.components.LocalOpaqueSurfaces.current }
     val state = remember { GalleryScreenState() }
 
     GalleryBackHandler(
@@ -427,3 +432,4 @@ private fun GalleryAppBackground(vm: GalleryViewModel, appBackgroundUri: String?
             )
     )
 }
+
