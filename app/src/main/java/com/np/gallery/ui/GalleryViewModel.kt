@@ -807,6 +807,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setShowHidden(show: Boolean) {
+        if (!show && hasHiddenPassword.value && showHidden.value) { lockHidden(); return }
         showHidden.value = show
         hiddenSessionJob?.cancel()
         if (show && hasHiddenPassword.value) hiddenSessionJob = viewModelScope.launch {
@@ -857,7 +858,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         securePrefs.edit().putString(KEY_HIDDEN_PASSWORD, hash).apply()
         hasHiddenPassword.value = true
         prefs.edit().remove(KEY_SHOW_HIDDEN).apply()
-        if (!showHidden.value) _trashItems.value = emptyList()
+        if (showHidden.value) setShowHidden(true) else _trashItems.value = emptyList()
     }
 
     fun removeHiddenPassword() {
