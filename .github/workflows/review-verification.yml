@@ -1,5 +1,7 @@
 name: Review regressions
 on:
+  push:
+    branches: ['dot/privacy-recovery-feedback-20261001']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -19,12 +21,26 @@ jobs:
       - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
       - run: python3 tests/check-review-contracts.py
-      - run: bash gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+      - run: bash gradlew --no-daemon --continue :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+      - name: Record APK checksum, manifest, and public signing certificate
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p build-artifacts
+          tools_dir=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          for apk in app/build/outputs/apk/debug/*.apk; do
+            [ -f "$apk" ] || continue
+            sha256sum "$apk" >> build-artifacts/APK-SHA256.txt
+            "$tools_dir/apksigner" verify --print-certs "$apk" >> build-artifacts/APK-SIGNING-CERTIFICATE.txt
+            "$tools_dir/aapt" dump badging "$apk" >> build-artifacts/APK-MANIFEST.txt
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: review-verification
           path: |
+            app/build/outputs/apk/debug/*.apk
+            build-artifacts/
             app/build/reports/tests/
             app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
