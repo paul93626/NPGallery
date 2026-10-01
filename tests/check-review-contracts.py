@@ -7,9 +7,15 @@ read=lambda p:(b/p).read_text()
 s=read('ui/GalleryViewModel.kt')
 assert '!securePrefs.contains(KEY_HIDDEN_PASSWORD) && prefs.getBoolean(KEY_SHOW_HIDDEN, false)' in s
 assert 'fun lockHidden()' in s and 'hiddenLockGeneration.value += 1' in s
+assert 'if (hasHiddenPassword.value && !showHidden.value)' in s
+trashUi = read('ui/components/TrashDialog.kt')
+assert trashUi.index('if (protectedMode && !hiddenVisible)') < trashUi.index('val trashItems by')
 assert 'explorerMediaCache.clear()' in s and 'clearViewerItems()' in s
 assert 'selectedTreeFolder.value = null' in s and 'explorerDisplayed.value = null' in s
 assert 'generation == hiddenLockGeneration.value' in s
+assert 'PublicationGuard.permits(currentGen, loadGeneration.get()' in s
+assert 'snapshot.filterNot { it.isHidden }' in s
+assert 'ids.filter(::selectableId)' in s
 physical = read('data/PhysicalFolderBrowser.kt')
 assert 'if (isDirHidden && !showHidden) return emptyList()' in physical
 assert 'isHidden = isDirHidden || file.name.startsWith' in physical

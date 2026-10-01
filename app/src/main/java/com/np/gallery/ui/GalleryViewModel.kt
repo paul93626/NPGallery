@@ -514,23 +514,29 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     // 전체 다시 읽기 (세대 번호 기반 동시성 제어로 stale 결과 및 조기 로딩 종료 방지)
     fun load() {
         val currentGen = loadGeneration.incrementAndGet()
+        val privacyGeneration = hiddenLockGeneration.value
+        val currentShowHidden = showHidden.value
         loadJob?.cancel()
         _isLoading.value = true
         loadJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 val currentSort = sortOrder.value
-                val currentShowHidden = showHidden.value
                 val result = repository.queryImages(currentSort, currentShowHidden)
 
                 // 최신 세대 요청이고 현재 코루틴이 여전히 유효한 경우에만 상태 업데이트
                 if (currentGen == loadGeneration.get() && isActive) {
-                    favoritesStore.migrateLegacyIds(result)
                     val albums = repository.albumsOf(result, currentShowHidden)
                     val tree = repository.buildFolderTree(result)
-                    itemsSortOrder = currentSort
-                    _items.value = result
-                    _albums.value = albums
-                    _folderTree.value = tree
+                    synchronized(hiddenAccessLock) {
+                        if (com.np.gallery.data.PublicationGuard.permits(currentGen, loadGeneration.get(),
+                                privacyGeneration, hiddenLockGeneration.value, currentShowHidden, showHidden.value, isActive)) {
+                            favoritesStore.migrateLegacyIds(result)
+                            itemsSortOrder = currentSort
+                            _items.value = result
+                            _albums.value = albums
+                            _folderTree.value = tree
+                        }
+                    }
                 }
             } catch (_: kotlinx.coroutines.CancellationException) {
                 // 이전 코루틴 취소 정상 무시
@@ -811,6 +817,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         if (hasHiddenPassword.value) prefs.edit().remove(KEY_SHOW_HIDDEN).apply()
         else prefs.edit().putBoolean(KEY_SHOW_HIDDEN, show).apply()
         load()
+        loadTrash()
     }
 
     /** Synchronously revoke private projections before any asynchronous reload. */
@@ -834,6 +841,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         explorerDisplayed.value = null
         treeExpandedPaths.value = emptySet()
         _items.value = emptyList()
+        _trashItems.value = emptyList()
         _albums.value = emptyList()
         _folderTree.value = emptyList()
         hiddenLockGeneration.value += 1
@@ -849,11 +857,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         securePrefs.edit().putString(KEY_HIDDEN_PASSWORD, hash).apply()
         hasHiddenPassword.value = true
         prefs.edit().remove(KEY_SHOW_HIDDEN).apply()
+        if (!showHidden.value) _trashItems.value = emptyList()
     }
 
     fun removeHiddenPassword() {
         securePrefs.edit().remove(KEY_HIDDEN_PASSWORD).apply()
         hasHiddenPassword.value = false
+        loadTrash()
     }
 
     fun setAppBackground(
@@ -926,7 +936,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
 
+    private fun selectableId(id: Long): Boolean {
+        if (!hasHiddenPassword.value || showHidden.value) return true
+        val item = _items.value.firstOrNull { it.id == id } ?: explorerMediaCache[id]
+        return item != null && !item.isHidden
+    }
+
     fun toggleSelect(id: Long) {
+        if (!selectableId(id)) return
         _selection.update { cur ->
             if (cur.contains(id)) cur - id else cur + id
         }
@@ -934,10 +951,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // 드래그 다중 선택: 계산된 선택 집합으로 통째로 교체
     fun setSelection(ids: Set<Long>) {
-        _selection.value = ids
+        _selection.value = ids.filter(::selectableId).toSet()
     }
 
     fun toggleSelectFolder(path: String) {
+        val folder = resolveFolder(path)
+        if (hasHiddenPassword.value && !showHidden.value && (folder == null || !mayReadExplorer(folder))) return
         _selectedFolders.update { cur ->
             if (cur.contains(path)) cur - path else cur + path
         }
@@ -1140,6 +1159,15 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
      * - 타임라인(모든 사진): 전체 미디어
      */
     fun getCurrentlyDisplayedItems(): List<MediaItem> {
+        val generation = hiddenLockGeneration.value
+        val snapshot = displayedItemsSnapshot()
+        return synchronized(hiddenAccessLock) {
+            if (generation != hiddenLockGeneration.value) emptyList()
+            else if (showHidden.value) snapshot else snapshot.filterNot { it.isHidden }
+        }
+    }
+
+    private fun displayedItemsSnapshot(): List<MediaItem> {
         val filter = albumFilter.value
         if (!filter.isNullOrEmpty()) {
             return visibleItems.value
@@ -1672,9 +1700,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     // --- 휴지통(Trash) 관련 메서드 ---
     fun loadTrash() {
+        if (hasHiddenPassword.value && !showHidden.value) { _trashItems.value = emptyList(); return }
+        val generation = hiddenLockGeneration.value
         viewModelScope.launch {
             try {
-                _trashItems.value = trashManager.getTrashItems()
+                val loaded = trashManager.getTrashItems()
+                if (generation != hiddenLockGeneration.value || (hasHiddenPassword.value && !showHidden.value)) return@launch
+                _trashItems.value = loaded
                 trashLoadFailed.value = false
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { trashLoadFailed.value = true }
         }
@@ -1691,6 +1723,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun restoreTrashItems(items: List<com.np.gallery.data.TrashItem>) {
+        if (hasHiddenPassword.value && !showHidden.value) return
         val (systemItems, appItems) = items.partition { it.isSystem }
         viewModelScope.launch {
             if (appItems.isNotEmpty()) trashManager.restoreFromTrash(appItems)
@@ -1703,6 +1736,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun deleteTrashItemsPermanently(items: List<com.np.gallery.data.TrashItem>) {
+        if (hasHiddenPassword.value && !showHidden.value) return
         val (systemItems, appItems) = items.partition { it.isSystem }
         viewModelScope.launch {
             if (appItems.isNotEmpty()) trashManager.deletePermanently(appItems)
@@ -1714,6 +1748,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun emptyTrash() {
+        if (hasHiddenPassword.value && !showHidden.value) return
         val systemItems = _trashItems.value.filter { it.isSystem }
         viewModelScope.launch {
             trashManager.emptyTrash()
@@ -1772,6 +1807,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     /** 스낵바의 '되돌리기'. 가장 최근 작업만 되돌린다. */
     fun undoLastOperation(snackbarId: Long) {
+        if (hasHiddenPassword.value && !showHidden.value) return
         if (_operationSnackbar.value?.id != snackbarId && _recentUndo.value?.id != snackbarId) return
         _recentUndo.value = null
         val record = lastUndo

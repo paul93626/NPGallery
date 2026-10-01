@@ -81,6 +81,15 @@ fun TrashDialog(
     vm: GalleryViewModel,
     onDismiss: () -> Unit
 ) {
+    val protectedMode by vm.hasHiddenPassword.collectAsState()
+    val hiddenVisible by vm.showHidden.collectAsState()
+    if (protectedMode && !hiddenVisible) {
+        vm.getHiddenPasswordHash()?.let { hash ->
+            VerifyPasswordDialog(correctHash = hash, onDismissRequest = onDismiss,
+                onSuccess = { vm.setShowHidden(true) }, onUpgradeHash = vm::setHiddenPassword)
+        }
+        return
+    }
     val context = LocalContext.current
     val trashItems by vm.trashItems.collectAsState()
     val loadFailed by vm.trashLoadFailed.collectAsState()
