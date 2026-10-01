@@ -56,7 +56,6 @@ data class TrashItem(
 class TrashManager(private val context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val manifestMutex = Mutex()
 
     // 테스트용 오버라이드 훅 (테스트 경계 주입)
     internal var openInputStreamOverride: ((Uri) -> java.io.InputStream?)? = null
@@ -1012,6 +1011,9 @@ class TrashManager(private val context: Context) {
     }
 
     companion object {
+        // All activity/ViewModel managers share one manifest in this app process.
+        // This is not a cross-process filesystem lock.
+        private val manifestMutex = Mutex()
         private const val SYSTEM_TRASH_RETENTION_MS = 30L * 24L * 3600L * 1000L
         private const val PREFS_NAME = "np_gallery_trash_prefs"
         private const val KEY_TRASH_ENABLED = "trash_enabled"

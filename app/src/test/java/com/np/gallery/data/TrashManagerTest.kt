@@ -7,6 +7,9 @@ import android.net.Uri
 import com.np.gallery.model.ItemOpStatus
 import com.np.gallery.model.MediaItem
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -401,6 +404,35 @@ class TrashManagerTest {
         trashManager.backupFile.writeText("broken too")
         try { trashManager.getTrashItems(); fail("must surface corruption") } catch (_: ManifestCorruptedException) { }
         assertEquals("broken", trashManager.metadataFile.readText())
+    }
+
+    @Test
+    fun twoManagersSerializeMovesIntoTheSharedManifest() = runBlocking {
+        val secondManager = TrashManager(fakeContext)
+        val firstEntered = java.util.concurrent.CountDownLatch(1)
+        val releaseFirst = java.util.concurrent.CountDownLatch(1)
+        val secondEntered = java.util.concurrent.atomic.AtomicBoolean(false)
+        val bytes = "shared-manifest fixture".toByteArray()
+        trashManager.openInputStreamOverride = {
+            firstEntered.countDown()
+            check(releaseFirst.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            bytes.inputStream()
+        }
+        trashManager.resolverDeleteOverride = { 1 }
+        secondManager.openInputStreamOverride = { secondEntered.set(true); bytes.inputStream() }
+        secondManager.resolverDeleteOverride = { 1 }
+        fun input(id: Long) = MediaItem(id, createMockUri("content://fixture/$id"), "$id.jpg", 0L,
+            0, 0, bytes.size.toLong(), "fixture", "image/jpeg", false)
+        val first = async(Dispatchers.IO) { trashManager.moveToTrash(listOf(input(901))) }
+        check(firstEntered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        val second = async(Dispatchers.IO) { secondManager.moveToTrash(listOf(input(902))) }
+        try {
+            delay(100)
+            assertFalse("Second manager must not enter the shared transaction", secondEntered.get())
+        } finally { releaseFirst.countDown() }
+        assertEquals(1, first.await().successCount)
+        assertEquals(1, second.await().successCount)
+        assertEquals(setOf(901L, 902L), trashManager.loadManifestLocked().map { it.id }.toSet())
     }
 
 }

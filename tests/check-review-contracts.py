@@ -36,6 +36,8 @@ for x in ['calculateRecommendedTimeoutMillis','holdTimeout','recent_undo_until_n
 assert 'withTimeoutOrNull' not in feedback
 trash=read('data/TrashManager.kt')
 assert trash.index('writeMoveJournal(pendingItem, "prepared")') < trash.index('srcFile.renameTo(destFile)')
+assert 'private val manifestMutex = Mutex()' not in trash.split('companion object {')[0]
+assert 'private val manifestMutex = Mutex()' in trash.split('companion object {')[1]
 assert 'output.fd.sync()' in trash and 'recoverMoveJournals(loadBaseManifestLocked())' in trash
 assert 'original' in trash and 'trash_journal_' in trash
 assert 'context.filesDir' in trash and 'file.parentFile?.canonicalFile != trashDir.canonicalFile' in trash

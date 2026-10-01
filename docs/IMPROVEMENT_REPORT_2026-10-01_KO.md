@@ -84,7 +84,7 @@
 - 휴지통 rename 직후 manifest 전 중단 복구, 완료 사본에서 원본 보존, 불완전 사본 미채택, 본문/백업 손상 시 빈 목록 오인 방지 4개 fixture 테스트
 - PIN 보호의 기존 표시 선호 복원 차단, PIN 설정/해제 상태의 메모리 경계 2개 테스트
 - 단일 파일/4개 파일 진행 표시 조건으로 기존 테스트 수정
-- 테스트 소스 총 174개 `@Test`가 존재한다. **174개 통과를 의미하지 않는다**
+- 테스트 소스 총 175개 `@Test`가 존재한다. **175개 통과를 의미하지 않는다**
 
 실제로 시도했으나 차단:
 
@@ -119,4 +119,8 @@
 
 ## 실제 순수 JVM 회귀 실행 추가
 
-공식 Maven Central의 Kotlin compiler 2.2.10/JUnit 4.13.2를 작업 환경에서 사용해 `PublicationGuardTest` 4개와 `OperationControlTest` 8개를 **실제 컴파일·실행하여 총 12개 통과**했다. 새 publication guard는 목록/앨범/트리 계산이 끝난 뒤 잠금 정리와 동일한 동기화 구간에서 요청 세대·보안 세대·숨김 상태·코루틴 활성 상태를 모두 확인하는 데 사용한다. 옛 IO가 잠금 이후 돌아와도 private 결과를 다시 게시할 수 없게 했다. 선택/전체선택/Undo의 실제 action source도 잠금 조건으로 검사한다. 이 12개 성공은 Android 의존 테스트 162개나 Compose 타입/기기 검증 성공을 뜻하지 않는다. 프로젝트의 Kotlin 1.9.24/Android 전체 빌드는 여전히 CI 확인이 필요하다.
+공식 Maven Central의 Kotlin compiler 2.2.10/JUnit 4.13.2를 작업 환경에서 사용해 `PublicationGuardTest` 4개와 `OperationControlTest` 8개를 **실제 컴파일·실행하여 총 12개 통과**했다. 새 publication guard는 목록/앨범/트리 계산이 끝난 뒤 잠금 정리와 동일한 동기화 구간에서 요청 세대·보안 세대·숨김 상태·코루틴 활성 상태를 모두 확인하는 데 사용한다. 옛 IO가 잠금 이후 돌아와도 private 결과를 다시 게시할 수 없게 했다. 선택/전체선택/Undo의 실제 action source도 잠금 조건으로 검사한다. 이 12개 성공은 Android 의존 테스트 163개나 Compose 타입/기기 검증 성공을 뜻하지 않는다. 프로젝트의 Kotlin 1.9.24/Android 전체 빌드는 여전히 CI 확인이 필요하다.
+
+## 다중 화면의 휴지통 직렬화
+
+최종 검토에서 서로 다른 Activity/ViewModel의 TrashManager가 같은 manifest를 사용하면서 인스턴스별 Mutex만 보유하는 기존 경합을 확인했다. 저널을 안전하게 작성해도 두 manager가 같은 이전 manifest를 읽고 마지막 저장으로 서로의 항목을 덮을 수 있으므로, 모든 manager가 공유하는 companion Mutex로 이동했다. 한 manager를 임시 스트림에서 보류하고 두 번째가 진입하지 않는지, 해제 후 양쪽 항목이 모두 남는지 검사하는 fixture를 추가했다. 이 fixture는 작성/구문 확인 상태이며 Android 실행 게이트가 남아 있다. 현재 단일 프로세스 앱의 동시 manager를 보호하며, 별도 프로세스 간 파일 잠금까지 제공한다고 주장하지 않는다.
