@@ -84,7 +84,7 @@
 - 휴지통 rename 직후 manifest 전 중단 복구, 완료 사본에서 원본 보존, 불완전 사본 미채택, 본문/백업 손상 시 빈 목록 오인 방지 4개 fixture 테스트
 - PIN 보호의 기존 표시 선호 복원 차단, PIN 설정/해제 상태의 메모리 경계 2개 테스트
 - 단일 파일/4개 파일 진행 표시 조건으로 기존 테스트 수정
-- 테스트 소스 총 175개 `@Test`가 존재한다. **175개 통과를 의미하지 않는다**
+- 처음에는 테스트 소스 총 175개 `@Test`를 작성/확인했으나 실행하지 못했다. 이후 아래 실제 GitHub Actions에서 **175/175 통과**를 확인했다
 
 실제로 시도했으나 차단:
 
@@ -124,3 +124,20 @@
 ## 다중 화면의 휴지통 직렬화
 
 최종 검토에서 서로 다른 Activity/ViewModel의 TrashManager가 같은 manifest를 사용하면서 인스턴스별 Mutex만 보유하는 기존 경합을 확인했다. 저널을 안전하게 작성해도 두 manager가 같은 이전 manifest를 읽고 마지막 저장으로 서로의 항목을 덮을 수 있으므로, 모든 manager가 공유하는 companion Mutex로 이동했다. 한 manager를 임시 스트림에서 보류하고 두 번째가 진입하지 않는지, 해제 후 양쪽 항목이 모두 남는지 검사하는 fixture를 추가했다. 이 fixture는 작성/구문 확인 상태이며 Android 실행 게이트가 남아 있다. 현재 단일 프로세스 앱의 동시 manager를 보호하며, 별도 프로세스 간 파일 잠금까지 제공한다고 주장하지 않는다.
+
+## 실제 APK 빌드·테스트 결과 (2026-10-01 UTC)
+
+- 검증 커밋: `45059a4632a73c9f8b90db4a3405407ee82a1f8e`, 브랜치 `dot/privacy-recovery-feedback-20261001`
+- [실제 CI 실행](https://github.com/paul93626/NPGallery/actions/runs/36816919936): **성공**
+- 실행 명령: `bash gradlew --no-daemon --continue :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`
+- **APK 빌드 성공, JUnit 175/175 통과(실패/무시 0), lintDebug 통과**. 소스 연결 계약 검사도 통과
+- [APK·시험·lint·공개 인증서 보고서 artifact](https://github.com/paul93626/NPGallery/actions/runs/36816919936/artifacts/11141827078), 만료 예정 2026-12-30
+- 생성 APK: `app/build/outputs/apk/debug/app-debug.apk`, **debug**, 24,044,275 bytes, `com.np.gallery`, **1.0.0 / 1**, min SDK 23 / target 34. 버전·배포 서명 정책은 변경하지 않았다
+- APK SHA-256: `76450cbd138e96b0c06859a780462e85fb9b6daca97df791fad117805e2f0322`
+- Android Debug 공개 인증서 SHA-256: `a63d4df5548296e0eb97799a9950c75eb6da102905946777df5a8f0cfb58be9a`. 개인 서명키는 읽거나 전송하지 않았다
+- CI debug 서명이 현재 설치와 다를 수 있다. 업데이트에는 같은 서명이 필요하며, 서명 불일치를 기존 앱 삭제로 해결하면 자료가 손실될 수 있으므로 삭제·재설치를 안내하지 않는다
+- 초기 로컬 시도는 Gradle8.9 배포 다운로드에서 `Network is unreachable`로 실패해 컴파일에 도달하지 못했다. 최종 성공은 Android SDK34가 있는 GitHub runner에서 확인한 결과다
+- 최초 CI36816813777은 `setup-android@v3`의 기본 `tools` 패키지가 없어 준비 단계에서 실패했다. 이 action의 기본값이 예상치 않게 6개 SDK 부가 라이선스를 자동 수락한 사실을 확인했다(`android-googletv-license`, `android-googlexr-license`, `android-sdk-arm-dbt-license`, `android-sdk-preview-license`, `google-gdk-license`, `mips-android-sysimage-license`). [당시 전체 약관·실행 로그](https://github.com/paul93626/NPGallery/actions/runs/36816813777/job/110223565888)
+- 이를 반복하지 않도록 SDK 설치 action을 제거했다. 성공한 실행은 이미 설치된 `android-34` 존재만 확인하고 `sdkmanager --licenses` 또는 추가 라이선스 자동 수락을 실행하지 않았다
+- CI 변경 목적은 사용자가 요청한 빌드 확인이며 해당 검토 브랜치의 push만 추가했다. `contents: read`, secret·배포·기기 설치·병합 없음
+- **남은 검증**: 실제 사진 공급자, PIN/백그라운드 화면 노출, TalkBack, 큰 글씨/폴더블, 파일 복구의 기기별 동작. 자동 시험 성공은 이 실기기 검증을 대체하지 않는다. 고급 필터 통합/전체 shared-element 시안과 영속 Undo·수동 복구 정책은 여전히 후속 범위다
