@@ -48,6 +48,13 @@ internal fun SecuritySection(
     onShowRemovePasswordDialog: () -> Unit
 ) {
     val hasHiddenPassword by vm.hasHiddenPassword.collectAsState()
+    val hiddenVisible by vm.showHidden.collectAsState()
+    Text(stringResource(R.string.hidden_boundary_hint), style = MaterialTheme.typography.bodySmall)
+    if (hasHiddenPassword) {
+        Text(stringResource(if (hiddenVisible) R.string.hidden_session_open else R.string.hidden_session_closed),
+            color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp))
+        if (hiddenVisible) OutlinedButton(onClick = vm::lockHidden) { Text(stringResource(R.string.hidden_lock_now)) }
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -275,3 +282,4 @@ internal fun TrashSection(
         }
     }
 }
+

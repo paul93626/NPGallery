@@ -664,7 +664,9 @@ private fun SearchFilterChips(vm: GalleryViewModel, query: String) {
         val filterActive = !filter.isDefault
         if (filterActive || query.isNotBlank()) {
             // 결과 수는 필터/검색 중일 때만 구독
-            val results by vm.visibleItems.collectAsState()
+            val resultsSnapshot by vm.visibleItems.collectAsState()
+    val resultsHiddenVisible by vm.showHidden.collectAsState()
+    val results = if (resultsHiddenVisible) resultsSnapshot else resultsSnapshot.filterNot { it.isHidden }
             Text(
                 pluralStringResource(R.plurals.search_result_count, results.size, results.size),
                 style = MaterialTheme.typography.labelMedium,
@@ -750,7 +752,9 @@ private fun SearchFolderDialog(
     onDismiss: () -> Unit,
     onSelect: (String?) -> Unit
 ) {
-    val albums by vm.albums.collectAsState()
+    val albumsSnapshot by vm.albums.collectAsState()
+    val albumsHiddenVisible by vm.showHidden.collectAsState()
+    val albums = if (albumsHiddenVisible) albumsSnapshot else albumsSnapshot.filterNot { it.isHidden }
     val folders = remember(albums) {
         albums.filter { it.folderPath.isNotBlank() && it.count > 0 }
             .distinctBy { it.folderPath }
@@ -803,3 +807,4 @@ private fun SearchFolderDialog(
         }
     )
 }
+

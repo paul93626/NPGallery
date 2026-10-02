@@ -70,6 +70,19 @@ internal fun GeneralSection(
     val activeCustomPalette by vm.activeCustomPalette.collectAsState()
     val backgroundResetMessage = stringResource(R.string.settings_general_background_reset_toast)
 
+    val reduceMotion by vm.reduceMotion.collectAsState()
+    val opaque by vm.opaqueSurfaces.collectAsState()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.reduce_motion), modifier = Modifier.weight(1f))
+        androidx.compose.material3.Switch(checked = reduceMotion, onCheckedChange = vm::setReduceMotion)
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.opaque_surfaces), modifier = Modifier.weight(1f))
+        androidx.compose.material3.Switch(checked = opaque, onCheckedChange = vm::setOpaqueSurfaces)
+    }
+    Text(stringResource(R.string.accessibility_visual_hint), style = MaterialTheme.typography.bodySmall)
+    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+
     Text(
         text = stringResource(R.string.settings_general_palette_title),
         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -362,3 +375,4 @@ internal fun GeneralSection(
         )
     }
 }
+

@@ -7,6 +7,9 @@ import android.net.Uri
 import com.np.gallery.model.ItemOpStatus
 import com.np.gallery.model.MediaItem
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -352,4 +355,85 @@ class TrashManagerTest {
         val remaining = trashManager.getTrashItems()
         assertEquals(0, remaining.size)
     }
+    @Test
+    fun preparedJournalRecoversCrashAfterRenameBeforeManifest() = runBlocking {
+        val original = File(testBaseDir, "original.jpg").apply { writeText("fixture payload") }
+        val target = File(trashManager.trashDir, "unique-crash.jpg")
+        val entry = TrashItem(77, original.absolutePath, target.absolutePath, "original.jpg", "image/jpeg",
+            false, System.currentTimeMillis(), original.length(), uuid = "crash-fixture")
+        trashManager.writeMoveJournal(entry, "prepared")
+        assertTrue(original.renameTo(target)) // Simulated process death immediately after this line.
+        val fresh = TrashManager(fakeContext)
+        val recovered = fresh.loadManifestLocked()
+        assertEquals(listOf(entry.uuid), recovered.map { it.uuid })
+        assertEquals("fixture payload", target.readText())
+        assertFalse(fresh.moveJournal(entry.uuid).exists())
+        assertEquals(1, fresh.loadManifestLocked().size) // Repeated recovery is idempotent.
+    }
+
+    @Test
+    fun readyJournalPreservesOriginalAndAdoptsCompleteDuplicate() {
+        val original = File(testBaseDir, "preserve.jpg").apply { writeText("original") }
+        val target = File(trashManager.trashDir, "unique-copy.jpg").apply { writeText("original") }
+        val entry = TrashItem(78, original.absolutePath, target.absolutePath, "preserve.jpg", "image/jpeg",
+            false, 1L, target.length(), uuid = "copy-fixture")
+        trashManager.writeMoveJournal(entry, "ready")
+        val recovered = trashManager.loadManifestLocked()
+        assertTrue(original.exists())
+        assertEquals("original", original.readText())
+        assertEquals(1, recovered.size)
+        assertTrue(recovered.single().dateDeleted > entry.dateDeleted)
+    }
+
+    @Test
+    fun preparedJournalDoesNotAdoptIncompleteCopyOrTouchSource() {
+        val original = File(testBaseDir, "source.jpg").apply { writeText("complete original") }
+        val target = File(trashManager.trashDir, "partial.jpg").apply { writeText("part") }
+        val entry = TrashItem(79, original.absolutePath, target.absolutePath, "source.jpg", "image/jpeg",
+            false, System.currentTimeMillis(), original.length(), uuid = "partial-fixture")
+        trashManager.writeMoveJournal(entry, "prepared")
+        assertTrue(trashManager.loadManifestLocked().isEmpty())
+        assertEquals("complete original", original.readText())
+        assertEquals("part", target.readText())
+        assertTrue(trashManager.moveJournal(entry.uuid).exists())
+    }
+
+    @Test
+    fun corruptedManifestDoesNotReturnFalseEmptyTrash() = runBlocking {
+        trashManager.metadataFile.writeText("broken")
+        trashManager.backupFile.writeText("broken too")
+        try { trashManager.getTrashItems(); fail("must surface corruption") } catch (_: ManifestCorruptedException) { }
+        assertEquals("broken", trashManager.metadataFile.readText())
+    }
+
+    @Test
+    fun twoManagersSerializeMovesIntoTheSharedManifest() = runBlocking {
+        val secondManager = TrashManager(fakeContext)
+        val firstEntered = java.util.concurrent.CountDownLatch(1)
+        val releaseFirst = java.util.concurrent.CountDownLatch(1)
+        val secondEntered = java.util.concurrent.atomic.AtomicBoolean(false)
+        val bytes = "shared-manifest fixture".toByteArray()
+        trashManager.openInputStreamOverride = {
+            firstEntered.countDown()
+            check(releaseFirst.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            bytes.inputStream()
+        }
+        trashManager.resolverDeleteOverride = { 1 }
+        secondManager.openInputStreamOverride = { secondEntered.set(true); bytes.inputStream() }
+        secondManager.resolverDeleteOverride = { 1 }
+        fun input(id: Long) = MediaItem(id, createMockUri("content://fixture/$id"), "$id.jpg", 0L,
+            0, 0, bytes.size.toLong(), "fixture", "image/jpeg", false)
+        val first = async(Dispatchers.IO) { trashManager.moveToTrash(listOf(input(901))) }
+        check(firstEntered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        val second = async(Dispatchers.IO) { secondManager.moveToTrash(listOf(input(902))) }
+        try {
+            delay(100)
+            assertFalse("Second manager must not enter the shared transaction", secondEntered.get())
+        } finally { releaseFirst.countDown() }
+        assertEquals(1, first.await().successCount)
+        assertEquals(1, second.await().successCount)
+        assertEquals(setOf(901L, 902L), trashManager.loadManifestLocked().map { it.id }.toSet())
+    }
+
 }
+

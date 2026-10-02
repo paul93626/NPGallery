@@ -56,7 +56,6 @@ data class TrashItem(
 class TrashManager(private val context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val manifestMutex = Mutex()
 
     // 테스트용 오버라이드 훅 (테스트 경계 주입)
     internal var openInputStreamOverride: ((Uri) -> java.io.InputStream?)? = null
@@ -116,11 +115,7 @@ class TrashManager(private val context: Context) {
             try {
                 cleanExpiredItemsLocked()
             } catch (_: Exception) {}
-            try {
-                loadManifestLocked()
-            } catch (e: Exception) {
-                emptyList()
-            }
+            loadManifestLocked() // Surface corruption instead of pretending the trash is empty.
         }
         appItems + querySystemTrash()
     }
@@ -226,6 +221,13 @@ class TrashManager(private val context: Context) {
         if (items.isEmpty()) return@withContext TrashBatchResult(emptyList())
 
         manifestMutex.withLock {
+            try { loadManifestLocked() }
+            catch (_: Exception) {
+                return@withContext TrashBatchResult(items.map {
+                    TrashItemResult(it, ItemOpStatus.FAILED_MANIFEST_SAVE,
+                        errorMessage = "Recovery metadata must be repaired before another move")
+                })
+            }
             val results = mutableListOf<TrashItemResult>()
             val successfullyMovedItems = mutableListOf<TrashItem>()
             val resolver = context.contentResolver
@@ -269,6 +271,21 @@ class TrashManager(private val context: Context) {
                     continue
                 }
 
+                // Persist the exact unique destination BEFORE any source rename/delete.
+                val pendingItem = TrashItem(
+                    id = item.id, originalPath = srcFile?.absolutePath ?: item.fullPath.ifBlank { item.uri.toString() },
+                    trashPath = destFile.absolutePath, displayName = item.displayName.ifBlank { cleanName },
+                    mimeType = item.mimeType, isVideo = item.isVideo, dateDeleted = System.currentTimeMillis(),
+                    size = srcFile?.length() ?: item.size, uuid = itemUuid
+                )
+                try { writeMoveJournal(pendingItem, "prepared") }
+                catch (failure: Exception) {
+                    destFile.delete() // Only the empty destination we just reserved; source untouched.
+                    results.add(TrashItemResult(item, ItemOpStatus.FAILED_MANIFEST_SAVE,
+                        errorMessage = "Could not prepare recovery journal; source unchanged"))
+                    continue
+                }
+
                 if (srcFile != null && srcFile.exists()) {
                     // 1. 직접 파일 경로가 유효한 경우
                     val originalSize = srcFile.length()
@@ -301,6 +318,7 @@ class TrashManager(private val context: Context) {
                                 // 대상 빈 파일 삭제 후 임시 파일을 대상 경로로 rename
                                 if (destFile.exists()) destFile.delete()
                                 if (tempFile.renameTo(destFile)) {
+                                    writeMoveJournal(pendingItem.copy(size = destFile.length()), "ready")
                                     srcFile.setWritable(true)
                                     var deleted = srcFile.delete()
                                     if (!deleted) {
@@ -473,6 +491,8 @@ class TrashManager(private val context: Context) {
                             continue
                         }
 
+                        // A complete durable destination is recorded before source deletion.
+                        writeMoveJournal(pendingItem.copy(size = destFile.length()), "ready")
                         // 안전 복사 및 검증 완료 후 OS 삭제 요청
                         val deletedCount = try {
                             resolverDeleteOverride?.invoke(item.uri) ?: resolver.delete(item.uri, null, null)
@@ -540,8 +560,9 @@ class TrashManager(private val context: Context) {
                         }
                     }
                 } else {
-                    currentList.addAll(successfullyMovedItems)
+                    currentList.addAll(successfullyMovedItems.filter { moved -> currentList.none { it.uuid == moved.uuid } })
                     val saved = saveManifestLocked(currentList)
+                    if (saved) successfullyMovedItems.forEach { moveJournal(it.uuid).delete() }
                     if (!saved) {
                         writeRecoveryJournal(successfullyMovedItems)
                         for (i in results.indices) {
@@ -727,13 +748,8 @@ class TrashManager(private val context: Context) {
                 }
             }
 
-            try {
-                trashDir.listFiles()?.forEach { file ->
-                    if (file.name != ".nomedia" && !file.name.startsWith("trash_manifest")) {
-                        try { file.delete() } catch (_: Exception) {}
-                    }
-                }
-            } catch (_: Exception) {}
+            // Unknown files and journals may be the only copy of an interrupted operation.
+            // Empty Trash removes only indexed items, never a directory-wide sweep.
 
             saveManifestLocked(currentList)
             deletedCount
@@ -798,7 +814,9 @@ class TrashManager(private val context: Context) {
         return result
     }
 
-    internal fun loadManifestLocked(): List<TrashItem> {
+    internal fun loadManifestLocked(): List<TrashItem> = recoverMoveJournals(loadBaseManifestLocked())
+
+    private fun loadBaseManifestLocked(): List<TrashItem> {
         if (!metadataFile.exists()) {
             if (backupFile.exists()) {
                 try {
@@ -896,6 +914,80 @@ class TrashManager(private val context: Context) {
         }
     }
 
+    internal fun moveJournal(uuid: String): File = File(context.filesDir, "trash_move_$uuid.json")
+
+    private fun itemJson(item: TrashItem) = JSONObject().apply {
+        put("uuid", item.uuid); put("id", item.id); put("originalPath", item.originalPath)
+        put("trashPath", item.trashPath); put("displayName", item.displayName)
+        put("mimeType", item.mimeType); put("isVideo", item.isVideo)
+        put("dateDeleted", item.dateDeleted); put("size", item.size)
+    }
+
+    internal fun writeMoveJournal(item: TrashItem, phase: String) {
+        require(phase == "prepared" || phase == "ready")
+        val journal = moveJournal(item.uuid)
+        val temporary = File(journal.parentFile, journal.name + ".tmp")
+        val record = JSONObject().put("version", 1).put("phase", phase).put("item", itemJson(item))
+        FileOutputStream(temporary).use { output ->
+            output.write(record.toString().toByteArray(Charsets.UTF_8))
+            output.flush(); output.fd.sync()
+        }
+        if (!temporary.renameTo(journal)) throw IOException("Could not commit move journal")
+    }
+
+    /** Recovery only adopts verified unique targets; it never deletes/overwrites an original. */
+    private fun recoverMoveJournals(base: List<TrashItem>): List<TrashItem> {
+        val recovered = base.toMutableList()
+        val completed = mutableListOf<File>()
+        var changed = false
+        for (journal in context.filesDir.listFiles().orEmpty().filter {
+            it.name.startsWith("trash_move_") && it.name.endsWith(".json")
+        }) {
+            val record = try { JSONObject(journal.readText()) }
+                catch (failure: Exception) { throw ManifestCorruptedException("Recovery journal corrupted", failure) }
+            if (record.optInt("version") != 1) throw ManifestCorruptedException("Unsupported recovery journal")
+            val item = parseManifestJson(JSONArray().put(record.getJSONObject("item")).toString()).single()
+            val destination = File(item.trashPath)
+            if (destination.parentFile?.canonicalFile != trashDir.canonicalFile)
+                throw ManifestCorruptedException("Recovery destination is outside trash")
+            if (recovered.any { it.uuid == item.uuid }) { completed += journal; continue }
+            val source = File(item.originalPath)
+            val ready = record.getString("phase") == "ready"
+            val renamed = !item.originalPath.startsWith("content:") && !source.exists()
+            val exact = destination.isFile && destination.length() == item.size
+            if (exact && (ready || renamed)) {
+                // A recovered duplicate is retained even if the original still exists.
+                // Fresh retention avoids immediately expiring a newly recovered file.
+                recovered += item.copy(dateDeleted = System.currentTimeMillis())
+                completed += journal
+                changed = true
+            }
+            // Ambiguous/prepared data is preserved for review, never swept or auto-deleted.
+        }
+        // Earlier versions wrote a batch journal only after manifest failure. Adopt those too.
+        for (journal in trashDir.listFiles().orEmpty().filter {
+            it.name.startsWith("trash_journal_") && it.name.endsWith(".json")
+        }) {
+            val entries = try { parseManifestJson(journal.readText()) }
+                catch (failure: Exception) { throw ManifestCorruptedException("Legacy recovery journal corrupted", failure) }
+            var allRecovered = true
+            for (item in entries) {
+                if (recovered.any { it.uuid == item.uuid }) continue
+                val file = File(item.trashPath)
+                if (file.parentFile?.canonicalFile != trashDir.canonicalFile)
+                    throw ManifestCorruptedException("Legacy recovery destination outside trash")
+                if (file.isFile && file.length() == item.size) {
+                    recovered += item.copy(dateDeleted = System.currentTimeMillis())
+                    changed = true
+                } else allRecovered = false
+            }
+            if (allRecovered) completed += journal
+        }
+        if (changed && !saveManifestLocked(recovered)) throw IOException("Could not persist recovered trash")
+        completed.forEach { it.delete() }
+        return recovered
+    }
+
     private fun writeRecoveryJournal(items: List<TrashItem>) {
         try {
             val journalFile = File(trashDir, "trash_journal_${System.currentTimeMillis()}.json")
@@ -919,9 +1011,13 @@ class TrashManager(private val context: Context) {
     }
 
     companion object {
+        // All activity/ViewModel managers share one manifest in this app process.
+        // This is not a cross-process filesystem lock.
+        private val manifestMutex = Mutex()
         private const val SYSTEM_TRASH_RETENTION_MS = 30L * 24L * 3600L * 1000L
         private const val PREFS_NAME = "np_gallery_trash_prefs"
         private const val KEY_TRASH_ENABLED = "trash_enabled"
         private const val KEY_RETENTION_DAYS = "trash_retention_days"
     }
 }
+

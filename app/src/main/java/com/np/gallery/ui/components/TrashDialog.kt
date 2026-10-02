@@ -81,8 +81,18 @@ fun TrashDialog(
     vm: GalleryViewModel,
     onDismiss: () -> Unit
 ) {
+    val protectedMode by vm.hasHiddenPassword.collectAsState()
+    val hiddenVisible by vm.showHidden.collectAsState()
+    if (protectedMode && !hiddenVisible) {
+        vm.getHiddenPasswordHash()?.let { hash ->
+            VerifyPasswordDialog(correctHash = hash, onDismissRequest = onDismiss,
+                onSuccess = { vm.setShowHidden(true) }, onUpgradeHash = vm::setHiddenPassword)
+        }
+        return
+    }
     val context = LocalContext.current
     val trashItems by vm.trashItems.collectAsState()
+    val loadFailed by vm.trashLoadFailed.collectAsState()
     val retentionDays by vm.trashRetentionDays.collectAsState()
 
     val selectedTrash = remember { mutableStateListOf<TrashItem>() }
@@ -136,7 +146,12 @@ fun TrashDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // 본문
-                if (trashItems.isEmpty()) {
+                if (loadFailed) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                        Text(stringResource(R.string.trash_load_failed), color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = vm::loadTrash) { Text(stringResource(R.string.viewer_retry)) }
+                    }
+                } else if (trashItems.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -239,7 +254,7 @@ fun TrashDialog(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // 하단 작업 버튼들
-                if (trashItems.isNotEmpty()) {
+                if (!loadFailed && trashItems.isNotEmpty()) {
                     if (selectedTrash.isNotEmpty()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -363,3 +378,4 @@ fun TrashDialog(
         )
     }
 }
+

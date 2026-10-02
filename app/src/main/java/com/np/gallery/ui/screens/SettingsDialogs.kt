@@ -40,6 +40,19 @@ internal fun SettingsDialogsHost(
 ) {
     val context = LocalContext.current
     val trashItems by vm.trashItems.collectAsState()
+    val protectedMode by vm.hasHiddenPassword.collectAsState()
+    val hiddenVisible by vm.showHidden.collectAsState()
+    if (showEmptyTrashConfirmDialog && protectedMode && !hiddenVisible) {
+        vm.getHiddenPasswordHash()?.let { hash ->
+            VerifyPasswordDialog(correctHash = hash, onDismissRequest = onDismissEmptyTrashConfirmDialog,
+                onSuccess = {
+                    vm.setShowHidden(true)
+                    // Reload first, then let the user reopen the count-based destructive confirmation.
+                    onDismissEmptyTrashConfirmDialog()
+                }, onUpgradeHash = vm::setHiddenPassword)
+        }
+        return
+    }
 
     // 휴지통 전용 관리 다이얼로그
     if (showTrashDialog) {
@@ -126,3 +139,4 @@ internal fun SettingsDialogsHost(
         )
     }
 }
+

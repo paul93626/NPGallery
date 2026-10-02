@@ -63,6 +63,8 @@ class MainActivity : ComponentActivity() {
             val themePalette by vm.themePalette.collectAsState()
             val darkTheme by vm.darkTheme.collectAsState()
             val amoledDark by vm.amoledDark.collectAsState()
+            val reduceMotion by vm.reduceMotion.collectAsState()
+            val opaque by vm.opaqueSurfaces.collectAsState()
             val activeCustomPalette by vm.activeCustomPalette.collectAsState()
 
             NPTheme(
@@ -78,11 +80,9 @@ class MainActivity : ComponentActivity() {
                         windowPrefs.edit().putInt(KEY_WINDOW_BG, windowBg).apply()
                     }
                 }
-                GalleryApp(
-                    vm = vm,
-                    intent = appIntent,
-                    onFinish = { finish() }
-                )
+                com.np.gallery.ui.components.UiAccessibilityProvider(reduceMotion, opaque) {
+                    GalleryApp(vm = vm, intent = appIntent, onFinish = { finish() })
+                }
             }
         }
     }
@@ -108,6 +108,7 @@ fun GalleryApp(
 ) {
 
     val context = LocalContext.current
+    val reducedMotion = com.np.gallery.ui.components.LocalReducedMotion.current
 
     fun checkHasMediaPermission(ctx: android.content.Context): Boolean =
         com.np.gallery.util.PermissionHelper.hasMediaPermission(ctx)
@@ -168,9 +169,16 @@ fun GalleryApp(
     }
 
     // 설정 화면 등에서 돌아왔을 때 권한 상태 실제 변경 여부 감지
+    val protectedMode by vm.hasHiddenPassword.collectAsState()
+    androidx.compose.runtime.SideEffect {
+        val window = (context as? android.app.Activity)?.window
+        if (protectedMode) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        else window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+    }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) vm.lockHidden()
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 if (isFirstResume) {
                     isFirstResume = false
@@ -312,6 +320,10 @@ fun GalleryApp(
     }
 
     val navController = rememberNavController()
+    val lockGeneration by vm.hiddenLockGeneration.collectAsState()
+    LaunchedEffect(lockGeneration) {
+        if (lockGeneration > 0) navController.popBackStack("gallery", false)
+    }
 
     NavHost(
         navController = navController,
@@ -358,16 +370,16 @@ fun GalleryApp(
             route = "viewer/{id}",
             arguments = listOf(navArgument("id") { type = NavType.LongType }),
             enterTransition = {
-                fadeIn(animationSpec = tween(250)) + scaleIn(initialScale = 0.94f, animationSpec = tween(250))
+                if (reducedMotion) androidx.compose.animation.EnterTransition.None else fadeIn(animationSpec = tween(180))
             },
             exitTransition = {
-                fadeOut(animationSpec = tween(220)) + scaleOut(targetScale = 0.94f, animationSpec = tween(220))
+                if (reducedMotion) androidx.compose.animation.ExitTransition.None else fadeOut(animationSpec = tween(120))
             },
             popEnterTransition = {
-                fadeIn(animationSpec = tween(250)) + scaleIn(initialScale = 0.94f, animationSpec = tween(250))
+                if (reducedMotion) androidx.compose.animation.EnterTransition.None else fadeIn(animationSpec = tween(180))
             },
             popExitTransition = {
-                fadeOut(animationSpec = tween(220)) + scaleOut(targetScale = 0.94f, animationSpec = tween(220))
+                if (reducedMotion) androidx.compose.animation.ExitTransition.None else fadeOut(animationSpec = tween(120))
             }
         ) { entry ->
             val id = entry.arguments?.getLong("id") ?: -1L
@@ -387,6 +399,7 @@ fun GalleryApp(
         }
     }
 }
+
 
 
 

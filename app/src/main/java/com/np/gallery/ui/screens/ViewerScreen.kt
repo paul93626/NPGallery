@@ -73,6 +73,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.material3.CircularProgressIndicator
+import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -149,17 +153,51 @@ fun ViewerScreen(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
+    val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
 
     // 스와이프 범위 목록은 IO에서 계산한다(폴더 읽기가 메인 스레드를 막지 않도록).
     // 준비되기 전에는 null → 아래에서 검은 화면을 잠깐 보여줌.
     var preparedItems by remember(initialMediaId) { mutableStateOf<List<MediaItem>?>(null) }
-    LaunchedEffect(initialMediaId) {
-        preparedItems = vm.prepareViewer(initialMediaId)
+    var prepareAttempt by remember(initialMediaId) { mutableIntStateOf(0) }
+    var prepareFailed by remember(initialMediaId) { mutableStateOf(false) }
+    var prepareError by remember(initialMediaId) { mutableIntStateOf(R.string.viewer_prepare_failed) }
+    var showPreparing by remember(initialMediaId) { mutableStateOf(false) }
+    LaunchedEffect(initialMediaId, prepareAttempt) {
+        prepareFailed = false
+        preparedItems = null
+        try { preparedItems = vm.prepareViewer(initialMediaId) } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) {
+            prepareError = if (failure is SecurityException) R.string.viewer_permission_lost else R.string.viewer_prepare_failed
+            prepareFailed = true
+        }
+    }
+    LaunchedEffect(initialMediaId, prepareAttempt, preparedItems, prepareFailed) {
+        showPreparing = false
+        if (preparedItems == null && !prepareFailed) { delay(300); showPreparing = true }
     }
 
     val currentViewerItems by vm.currentViewerItems.collectAsState()
     val favorites by vm.favorites.collectAsState()
     val allItems by vm.items.collectAsState()
+    val hiddenVisible by vm.showHidden.collectAsState()
+    val protectedMode by vm.hasHiddenPassword.collectAsState()
+    val initialItem = item ?: preparedItems?.firstOrNull { it.id == initialMediaId }
+    val hiddenBlocked = protectedMode && !hiddenVisible && initialItem?.let {
+        it.isHidden || (item != null && it.fullPath.isBlank())
+    } == true
+    if (hiddenBlocked) {
+        Box(Modifier.fillMaxSize().background(Color.Black))
+        vm.getHiddenPasswordHash()?.let { hash ->
+            com.np.gallery.ui.components.VerifyPasswordDialog(
+                correctHash = hash,
+                onDismissRequest = { vm.clearViewerItems(); onBack() },
+                onSuccess = { vm.setShowHidden(true) },
+                onUpgradeHash = vm::setHiddenPassword
+            )
+        }
+        return
+    }
     val trashEnabled by vm.trashEnabled.collectAsState()
     val trashRetentionDays by vm.trashRetentionDays.collectAsState()
 
@@ -176,14 +214,25 @@ fun ViewerScreen(
     }
 
     if (preparedOrNull == null) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-        )
+        BackHandler { vm.clearViewerItems(); onBack() }
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            item?.let { preview ->
+                AsyncImage(model = preview.uri, contentDescription = null,
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alpha = 0.35f)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (showPreparing && !prepareFailed) CircularProgressIndicator(color = Color.White)
+                if (prepareFailed || showPreparing) Text(
+                    stringResource(if (prepareFailed) prepareError else R.string.viewer_preparing), color = Color.White)
+                item?.displayName?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color.White, maxLines = 2) }
+                if (prepareFailed) Button(onClick = { prepareAttempt++ }) { Text(stringResource(R.string.viewer_retry)) }
+                TextButton(onClick = { vm.clearViewerItems(); onBack() }) { Text(stringResource(R.string.viewer_back), color = Color.White) }
+            }
+        }
         return
     }
-    val items: List<MediaItem> = preparedOrNull
+    val items: List<MediaItem> = if (protectedMode && !hiddenVisible)
+        preparedOrNull.filterNot { it.isHidden } else preparedOrNull
 
     LaunchedEffect(items.isEmpty()) {
         if (items.isEmpty()) {
@@ -260,8 +309,8 @@ fun ViewerScreen(
     }
 
     // 슬라이드쇼 타이머 동작
-    LaunchedEffect(isSlideshowActive, pagerState.currentPage, slideshowInterval, slideshowRepeat) {
-        if (isSlideshowActive && items.isNotEmpty()) {
+    LaunchedEffect(isSlideshowActive, pagerState.currentPage, slideshowInterval, slideshowRepeat, resumed) {
+        if (isSlideshowActive && resumed && items.isNotEmpty()) {
             delay(slideshowInterval * 1000L)
             if (pagerState.currentPage < items.size - 1) {
                 pagerState.animateScrollToPage(pagerState.currentPage + 1)
@@ -961,6 +1010,17 @@ private fun ZoomableImageView(
     onRotateGesture: (Float) -> Unit,
     onRotateEnd: () -> Unit
 ) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
+    val mayAnimate = isCurrentPage && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    val reducedMotion = com.np.gallery.ui.components.LocalReducedMotion.current
+    var drawable by remember(item.uri) { mutableStateOf<android.graphics.drawable.Animatable?>(null) }
+    var decodeFailed by remember(item.uri) { mutableStateOf(false) }
+    var retry by remember(item.uri) { mutableIntStateOf(0) }
+    androidx.compose.runtime.DisposableEffect(drawable, mayAnimate) {
+        if (mayAnimate) drawable?.start() else drawable?.stop()
+        onDispose { drawable?.stop() }
+    }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
 
@@ -1096,7 +1156,7 @@ private fun ZoomableImageView(
             displayName = item.displayName,
             fullPath = item.fullPath
         )
-        val imageRequest = remember(item.uri, isAnimated) {
+        val imageRequest = remember(item.uri, isAnimated, retry, reducedMotion) {
             ImageRequest.Builder(context)
                 .data(item.uri)
                 .apply {
@@ -1104,13 +1164,19 @@ private fun ZoomableImageView(
                         repeatCount(-1)
                     }
                 }
-                .crossfade(true)
+                .crossfade(if (reducedMotion) 0 else 180)
                 .build()
         }
 
         AsyncImage(
             model = imageRequest,
             contentDescription = item.displayName,
+            onSuccess = { state ->
+                decodeFailed = false
+                drawable = state.result.drawable as? android.graphics.drawable.Animatable
+                if (!mayAnimate) drawable?.stop()
+            },
+            onError = { decodeFailed = true },
             contentScale = fitMode.contentScale,
             modifier = Modifier
                 .fillMaxSize()
@@ -1122,6 +1188,14 @@ private fun ZoomableImageView(
                     rotationZ = rotationDegrees
                 )
         )
+
+        if (decodeFailed) {
+            Column(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.85f)).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.viewer_decode_failed), color = Color.White)
+                Button(onClick = { decodeFailed = false; retry++ }) { Text(stringResource(R.string.viewer_retry)) }
+            }
+        }
 
         // 이미지 확대 상태 표시 및 탭하여 리셋 칩
         if (scale > 1.05f) {
@@ -1153,4 +1227,5 @@ private fun ZoomableImageView(
         }
     }
 }
+
 

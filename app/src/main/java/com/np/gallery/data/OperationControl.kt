@@ -81,7 +81,7 @@ private class CancellableIterator<T>(
 }
 
 /** 깜빡임 방지: 이보다 적은 항목의 작업은 진행 카드를 띄우지 않는다. */
-const val PROGRESS_MIN_ITEMS = 5
+const val PROGRESS_MIN_ITEMS = 1
 
 /** 깜빡임 방지: 이 시간 안에 끝나는 작업은 진행 카드를 띄우지 않는다. */
 const val PROGRESS_SHOW_DELAY_MS = 300L
@@ -101,3 +101,4 @@ internal fun removeEmptyDirsBottomUp(root: File) {
     root.listFiles()?.forEach { if (it.isDirectory) removeEmptyDirsBottomUp(it) }
     if (root.listFiles()?.isEmpty() == true) root.delete()
 }
+

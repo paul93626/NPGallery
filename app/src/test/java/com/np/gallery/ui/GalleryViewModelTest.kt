@@ -39,6 +39,7 @@ class GalleryViewModelTest {
     private lateinit var mockApp: Application
     private lateinit var mockResolver: ContentResolver
     private lateinit var fakePrefs: FakeSharedPreferences
+    private lateinit var fakeSecurePrefs: FakeSharedPreferences
     private lateinit var viewModel: GalleryViewModel
 
     class FakeSharedPreferences : SharedPreferences {
@@ -75,10 +76,12 @@ class GalleryViewModelTest {
         mockApp = mock(Application::class.java)
         mockResolver = mock(ContentResolver::class.java)
         fakePrefs = FakeSharedPreferences()
+        fakeSecurePrefs = FakeSharedPreferences()
 
         `when`(mockApp.applicationContext).thenReturn(mockApp)
         `when`(mockApp.contentResolver).thenReturn(mockResolver)
         `when`(mockApp.getSharedPreferences(any(), any())).thenReturn(fakePrefs)
+        `when`(mockApp.getSharedPreferences(org.mockito.kotlin.eq("np_gallery_secure"), any())).thenReturn(fakeSecurePrefs)
 
         `when`(mockApp.filesDir).thenReturn(tempDir)
         `when`(mockApp.getExternalFilesDir(anyOrNull())).thenReturn(tempDir)
@@ -229,5 +232,39 @@ class GalleryViewModelTest {
         // 최종적으로 isLoading은 false여야 함
         assertFalse("isLoading must be false after all jobs finish", viewModel.isLoading.value)
     }
+    @Test
+    fun protectedVisibilityIsNotRestoredFromLegacyPreference() {
+        fakeSecurePrefs.edit().putString(GalleryViewModel.KEY_HIDDEN_PASSWORD, "pin-hash").apply()
+        fakePrefs.edit().putBoolean("show_hidden", true).apply()
+        val reopened = GalleryViewModel(mockApp)
+        try { assertFalse(reopened.showHidden.value) }
+        finally { reopened.viewModelScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+    }
+
+    @Test
+    fun settingPasswordRemovesPersistedVisibilityAndUnlockStaysInMemory() {
+        fakePrefs.edit().putBoolean("show_hidden", true).apply()
+        viewModel.setHiddenPassword("pin-hash")
+        viewModel.setShowHidden(true)
+        assertTrue(viewModel.showHidden.value)
+        assertFalse(fakePrefs.contains("show_hidden"))
+    }
+
+    @Test
+    fun lockingClearsSelectedTreeAndRejectsOldReader() {
+        val dir = File(tempDir, ".private").apply { mkdirs() }
+        viewModel.setHiddenPassword("pin-hash")
+        viewModel.setShowHidden(true)
+        viewModel.selectTreeFolder(com.np.gallery.model.FolderNode(".private", "private", absolutePath = dir.absolutePath))
+        val generation = viewModel.hiddenLockGeneration.value
+        assertNotNull(viewModel.selectedTreeFolder.value)
+        viewModel.lockHidden()
+        assertNull(viewModel.selectedTreeFolder.value)
+        assertFalse(viewModel.showHidden.value)
+        assertFalse(viewModel.mayReadExplorer(dir, generation))
+        assertTrue(viewModel.explorerMediaCache.isEmpty())
+    }
+
 }
+
 

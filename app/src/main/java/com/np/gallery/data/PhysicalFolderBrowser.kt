@@ -73,6 +73,7 @@ internal class PhysicalFolderBrowser(
     ): List<FolderNode> {
         val root = storageRoot()
         val rootPath = root.absolutePath
+        if (!showHidden && isFolderHidden(parentDir.absolutePath)) return emptyList()
         val files = parentDir.listFiles() ?: return emptyList()
 
         val supportedImg = MediaConstants.SUPPORTED_IMAGE_EXTENSIONS
@@ -215,6 +216,7 @@ internal class PhysicalFolderBrowser(
         if (!dir.exists() || !dir.isDirectory) return emptyList()
         val targetPath = dir.absolutePath
         val isDirHidden = isFolderHidden(targetPath)
+        if (isDirHidden && !showHidden) return emptyList()
 
         val files = dir.listFiles() ?: return emptyList()
         val supportedImg = MediaConstants.SUPPORTED_IMAGE_EXTENSIONS
@@ -223,7 +225,7 @@ internal class PhysicalFolderBrowser(
         val mediaFiles = files.filter { file ->
             val ext = file.extension.lowercase()
             (ext in supportedImg || ext in supportedVid) &&
-                (showHidden || isDirHidden || !file.name.startsWith(".")) && file.isFile
+                (showHidden || !file.name.startsWith(".")) && file.isFile
         }
 
         if (mediaFiles.isEmpty()) return emptyList()
@@ -231,7 +233,9 @@ internal class PhysicalFolderBrowser(
         val indexedByPath = (folderIndexFor(items).mediaByDir[targetPath] ?: emptyList()).associateBy { it.fullPath }
 
         return mediaFiles.map { file ->
-            indexedByPath[file.absolutePath] ?: run {
+            indexedByPath[file.absolutePath]?.let { indexed ->
+                indexed.copy(isHidden = indexed.isHidden || isDirHidden || file.name.startsWith("."))
+            } ?: run {
                 val ext = file.extension.lowercase()
                 val isVid = ext in supportedVid
                 MediaItem(
@@ -248,9 +252,11 @@ internal class PhysicalFolderBrowser(
                     isVideo = isVid,
                     orientation = 0,
                     fullPath = file.absolutePath,
-                    relativePath = dir.name
+                    relativePath = dir.name,
+                    isHidden = isDirHidden || file.name.startsWith(".")
                 )
             }
         }.sortedByDescending { it.dateTaken }
     }
 }
+
