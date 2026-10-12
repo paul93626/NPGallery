@@ -47,6 +47,8 @@
     <string name="settings_general_transparency_max" formatted="false">80% (transparent • background visible)</string>
 
     <!-- Theme palettes (ThemePalette) -->
+    <string name="settings_palette_system_dynamic_title">System colors</string>
+    <string name="settings_palette_system_dynamic_subtitle">Wallpaper-based colors on Android 12+</string>
     <string name="settings_palette_classic_white_title">Classic White</string>
     <string name="settings_palette_classic_white_subtitle">Clean, minimal pure white</string>
     <string name="settings_palette_midnight_dark_title">Midnight Dark</string>

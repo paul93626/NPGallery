@@ -43,7 +43,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.np.gallery.R
 import com.np.gallery.data.TrashItem
@@ -81,8 +81,8 @@ fun TrashDialog(
     vm: GalleryViewModel,
     onDismiss: () -> Unit
 ) {
-    val protectedMode by vm.hasHiddenPassword.collectAsState()
-    val hiddenVisible by vm.showHidden.collectAsState()
+    val protectedMode by vm.hasHiddenPassword.collectAsStateWithLifecycle()
+    val hiddenVisible by vm.showHidden.collectAsStateWithLifecycle()
     if (protectedMode && !hiddenVisible) {
         vm.getHiddenPasswordHash()?.let { hash ->
             VerifyPasswordDialog(correctHash = hash, onDismissRequest = onDismiss,
@@ -91,9 +91,9 @@ fun TrashDialog(
         return
     }
     val context = LocalContext.current
-    val trashItems by vm.trashItems.collectAsState()
-    val loadFailed by vm.trashLoadFailed.collectAsState()
-    val retentionDays by vm.trashRetentionDays.collectAsState()
+    val trashItems by vm.trashItems.collectAsStateWithLifecycle()
+    val loadFailed by vm.trashLoadFailed.collectAsStateWithLifecycle()
+    val retentionDays by vm.trashRetentionDays.collectAsStateWithLifecycle()
 
     val selectedTrash = remember { mutableStateListOf<TrashItem>() }
     var showEmptyConfirm by remember { mutableStateOf(false) }

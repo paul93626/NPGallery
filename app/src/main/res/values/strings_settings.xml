@@ -47,6 +47,8 @@
     <string name="settings_general_transparency_max" formatted="false">80% (투명 • 배경 비침)</string>
 
     <!-- 테마 팔레트 (ThemePalette) -->
+    <string name="settings_palette_system_dynamic_title">시스템 색상</string>
+    <string name="settings_palette_system_dynamic_subtitle">Android 12 이상의 배경화면 기반 색상</string>
     <string name="settings_palette_classic_white_title">클래식 화이트</string>
     <string name="settings_palette_classic_white_subtitle">깔끔하고 미니멀한 퓨어 화이트</string>
     <string name="settings_palette_midnight_dark_title">미드나잇 다크</string>

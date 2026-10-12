@@ -1,8 +1,8 @@
 package com.np.gallery.ui.screens
 
+import android.app.Activity
 import android.app.WallpaperManager
 import android.content.Intent
-import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -39,7 +39,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.CropFree
 import androidx.compose.material.icons.filled.Delete
@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.np.gallery.ui.components.VideoFitMode
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -78,8 +79,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.material3.CircularProgressIndicator
 import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -95,12 +96,16 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.repeatCount
@@ -154,7 +159,7 @@ fun ViewerScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
-    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
 
     // 스와이프 범위 목록은 IO에서 계산한다(폴더 읽기가 메인 스레드를 막지 않도록).
@@ -164,7 +169,7 @@ fun ViewerScreen(
     var prepareFailed by remember(initialMediaId) { mutableStateOf(false) }
     var prepareError by remember(initialMediaId) { mutableIntStateOf(R.string.viewer_prepare_failed) }
     var showPreparing by remember(initialMediaId) { mutableStateOf(false) }
-    val allItems by vm.items.collectAsState()
+    val allItems by vm.items.collectAsStateWithLifecycle()
     // 외부 앱에서 열면 목록 로드 전에 준비가 먼저 돌아 빈 목록이 나온다 → 로드 후 한 번 더 준비
     val externalListReady = item != null && allItems.isNotEmpty()
     LaunchedEffect(initialMediaId, prepareAttempt, externalListReady) {
@@ -180,10 +185,10 @@ fun ViewerScreen(
         if (preparedItems == null && !prepareFailed) { delay(300); showPreparing = true }
     }
 
-    val currentViewerItems by vm.currentViewerItems.collectAsState()
-    val favorites by vm.favorites.collectAsState()
-    val hiddenVisible by vm.showHidden.collectAsState()
-    val protectedMode by vm.hasHiddenPassword.collectAsState()
+    val currentViewerItems by vm.currentViewerItems.collectAsStateWithLifecycle()
+    val favorites by vm.favorites.collectAsStateWithLifecycle()
+    val hiddenVisible by vm.showHidden.collectAsStateWithLifecycle()
+    val protectedMode by vm.hasHiddenPassword.collectAsStateWithLifecycle()
     val initialItem = item ?: preparedItems?.firstOrNull { it.id == initialMediaId }
     val hiddenBlocked = protectedMode && !hiddenVisible && initialItem?.let {
         it.isHidden || (item != null && it.fullPath.isBlank())
@@ -200,8 +205,8 @@ fun ViewerScreen(
         }
         return
     }
-    val trashEnabled by vm.trashEnabled.collectAsState()
-    val trashRetentionDays by vm.trashRetentionDays.collectAsState()
+    val trashEnabled by vm.trashEnabled.collectAsStateWithLifecycle()
+    val trashRetentionDays by vm.trashRetentionDays.collectAsStateWithLifecycle()
 
     // 뷰어에서 사용할 미디어 목록:
     // 현재 진입한 특정 폴더/화면 스코프의 미디어로 엄격히 한정 (다른 폴더 미디어 노출 방지)
@@ -272,6 +277,16 @@ fun ViewerScreen(
 
     // 화면 컨트롤 상태
     var isBarsVisible by remember { mutableStateOf(true) }
+
+    // 몰입 모드: 바가 숨겨지면 상태/내비게이션 바도 숨기고, 뷰어를 떠날 때 항상 복원
+    val hostView = LocalView.current
+    DisposableEffect(isBarsVisible) {
+        val controller = (context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, hostView) }
+        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (isBarsVisible) controller?.show(WindowInsetsCompat.Type.systemBars())
+        else controller?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
     var currentScale by remember { mutableFloatStateOf(1f) }
     val animatedRotation = remember { androidx.compose.animation.core.Animatable(0f) }
 
@@ -292,7 +307,7 @@ fun ViewerScreen(
     }
 
     // 슬라이드쇼 상태
-    val prefInterval by vm.slideshowIntervalSeconds.collectAsState()
+    val prefInterval by vm.slideshowIntervalSeconds.collectAsStateWithLifecycle()
     var isSlideshowActive by remember { mutableStateOf(false) }
     var slideshowInterval by remember(prefInterval) { mutableIntStateOf(prefInterval) }
     var slideshowRepeat by remember { mutableStateOf(true) }
@@ -322,7 +337,7 @@ fun ViewerScreen(
                 pagerState.animateScrollToPage(0)
             } else {
                 isSlideshowActive = false
-                Toast.makeText(context, context.getString(R.string.viewer_slideshow_finished), Toast.LENGTH_SHORT).show()
+                vm.showMessage(context.getString(R.string.viewer_slideshow_finished))
             }
         }
     }
@@ -355,6 +370,7 @@ fun ViewerScreen(
         HorizontalPager(
             state = pagerState,
             userScrollEnabled = canUserScroll,
+            beyondBoundsPageCount = 1,
             modifier = Modifier.fillMaxSize()
         ) { page ->
             val pageItem = items[page]
@@ -504,7 +520,7 @@ fun ViewerScreen(
                         onBack()
                     }) {
                         Icon(
-                            imageVector = Icons.Default.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.viewer_back),
                             tint = Color.White
                         )
@@ -665,19 +681,6 @@ fun ViewerScreen(
                                 }
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.viewer_menu_exif)) },
-                            leadingIcon = {
-                                Icon(Icons.Default.Info, contentDescription = null)
-                            },
-                            onClick = {
-                                showMoreMenu = false
-                                coroutineScope.launch {
-                                    exifDetails = ExifHelper.loadDetails(context, currentItem)
-                                    showExifDialog = true
-                                }
-                            }
-                        )
                         if (!currentItem.isVideo) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.viewer_menu_set_app_background)) },
@@ -686,8 +689,8 @@ fun ViewerScreen(
                                 },
                                 onClick = {
                                     showMoreMenu = false
-                                    vm.setAppBackground(currentItem.uri.toString())
-                                    Toast.makeText(context, context.getString(R.string.viewer_app_background_set), Toast.LENGTH_SHORT).show()
+                                    vm.appearance.setAppBackground(currentItem.uri.toString())
+                                    vm.showMessage(context.getString(R.string.viewer_app_background_set))
                                 }
                             )
                         } else {
@@ -715,7 +718,7 @@ fun ViewerScreen(
                                 val targetFolderPath = parentDir?.absolutePath ?: currentItem.bucketName
                                 vm.setCustomFolderCover(targetFolderPath, currentItem.uri.toString())
                                 val folderName = parentDir?.name ?: currentItem.bucketName
-                                Toast.makeText(context, context.getString(R.string.viewer_folder_cover_set, folderName), Toast.LENGTH_SHORT).show()
+                                vm.showMessage(context.getString(R.string.viewer_folder_cover_set, folderName))
                             }
                         )
                     }
@@ -751,7 +754,7 @@ fun ViewerScreen(
                         if (currentItem.fullPath.isNotBlank()) {
                             vm.toggleFavorite(currentItem)
                         } else {
-                            Toast.makeText(context, context.getString(R.string.viewer_favorite_external), Toast.LENGTH_SHORT).show()
+                            vm.showMessage(context.getString(R.string.viewer_favorite_external))
                         }
                     }) {
                         Icon(
@@ -794,7 +797,7 @@ fun ViewerScreen(
                             }
                             context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.share)))
                         } catch (e: Exception) {
-                            Toast.makeText(context, context.getString(R.string.viewer_share_failed, e.message), Toast.LENGTH_SHORT).show()
+                            vm.showMessage(context.getString(R.string.viewer_share_failed, e.message))
                         }
                     }) {
                         Icon(
@@ -813,7 +816,7 @@ fun ViewerScreen(
                             }
                             context.startActivity(Intent.createChooser(editIntent, context.getString(R.string.viewer_edit_chooser)))
                         } catch (e: Exception) {
-                            Toast.makeText(context, context.getString(R.string.viewer_edit_no_app), Toast.LENGTH_SHORT).show()
+                            vm.showMessage(context.getString(R.string.viewer_edit_no_app))
                         }
                     }) {
                         Icon(
@@ -925,7 +928,7 @@ fun ViewerScreen(
         WallpaperPreviewDialog(
             imageUri = currentItem.uri,
             onSetAppBackground = { uri, scale, ox, oy ->
-                vm.setAppBackground(uri.toString(), scale = scale, offsetX = ox, offsetY = oy)
+                vm.appearance.setAppBackground(uri.toString(), scale = scale, offsetX = ox, offsetY = oy)
             },
             onDismiss = { showWallpaperDialog = false }
         )
@@ -967,16 +970,12 @@ fun ViewerScreen(
                         showDeleteConfirmDialog = false
                         if (currentItem.id > 0) {
                             vm.deleteSingle(currentItem.id)
-                            Toast.makeText(
-                                context,
-                                context.getString(if (trashEnabled) R.string.viewer_moved_to_trash else R.string.viewer_deleted_permanently),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            vm.showMessage(context.getString(if (trashEnabled) R.string.viewer_moved_to_trash else R.string.viewer_deleted_permanently))
                             if (items.size <= 1) {
                                 onBack()
                             }
                         } else {
-                            Toast.makeText(context, context.getString(R.string.viewer_delete_external), Toast.LENGTH_SHORT).show()
+                            vm.showMessage(context.getString(R.string.viewer_delete_external))
                         }
                     }
                 ) {
@@ -1015,7 +1014,7 @@ private fun ZoomableImageView(
     onRotateEnd: () -> Unit
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     val mayAnimate = isCurrentPage && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     val reducedMotion = com.np.gallery.ui.components.LocalReducedMotion.current
     var drawable by remember(item.uri) { mutableStateOf<android.graphics.drawable.Animatable?>(null) }

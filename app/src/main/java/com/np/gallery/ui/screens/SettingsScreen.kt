@@ -47,7 +47,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +60,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.np.gallery.R
@@ -85,13 +85,13 @@ fun SettingsScreen(
     navController: NavController,
     vm: GalleryViewModel = viewModel()
 ) {
-    val themePalette by vm.themePalette.collectAsState()
-    val groupByDate by vm.groupByDate.collectAsState()
-    val slideshowInterval by vm.slideshowIntervalSeconds.collectAsState()
-    val hasHiddenPassword by vm.hasHiddenPassword.collectAsState()
-    val trashEnabled by vm.trashEnabled.collectAsState()
-    val trashRetentionDays by vm.trashRetentionDays.collectAsState()
-    val trashItems by vm.trashItems.collectAsState()
+    val themePalette by vm.appearance.themePalette.collectAsStateWithLifecycle()
+    val groupByDate by vm.groupByDate.collectAsStateWithLifecycle()
+    val slideshowInterval by vm.slideshowIntervalSeconds.collectAsStateWithLifecycle()
+    val hasHiddenPassword by vm.hasHiddenPassword.collectAsStateWithLifecycle()
+    val trashEnabled by vm.trashEnabled.collectAsStateWithLifecycle()
+    val trashRetentionDays by vm.trashRetentionDays.collectAsStateWithLifecycle()
+    val trashItems by vm.trashItems.collectAsStateWithLifecycle()
 
     var cacheSizeBytes by remember { mutableLongStateOf(0L) }
     var showCreatePasswordDialog by remember { mutableStateOf(false) }

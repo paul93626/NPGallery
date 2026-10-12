@@ -32,20 +32,19 @@ import com.np.gallery.model.MediaItem
 import com.np.gallery.model.PendingDeleteOperation
 import com.np.gallery.model.TrashBatchResult
 import com.np.gallery.model.FolderSortOrder
-import com.np.gallery.model.CustomPalette
 import com.np.gallery.model.SortOrder
 import com.np.gallery.model.sortedFor
-import org.json.JSONArray
-import org.json.JSONObject
-import com.np.gallery.ui.theme.ThemePalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -102,6 +101,7 @@ class GalleryViewModel @JvmOverloads constructor(
 
     private val prefs =
         application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val appearance = AppearanceSettings(prefs)
     // 숨김 PIN 해시 전용 저장소. res/xml 백업 규칙에서 제외해 기기 백업(allowBackup)에 실리지 않게 한다.
     private val securePrefs =
         application.getSharedPreferences(PREFS_SECURE_NAME, Context.MODE_PRIVATE).also { secure ->
@@ -140,24 +140,12 @@ class GalleryViewModel @JvmOverloads constructor(
     private var hiddenSessionJob: kotlinx.coroutines.Job? = null
     val hasHiddenPassword = MutableStateFlow(securePrefs.contains(KEY_HIDDEN_PASSWORD))
 
-    // QP Gallery 시그니처: 앱 내 커스텀 배경화면 및 투명도 설정
-    val appBackgroundUri = MutableStateFlow(prefs.getString(KEY_APP_BACKGROUND_URI, null))
-    val appBackgroundAlpha = MutableStateFlow(prefs.getFloat(KEY_APP_BACKGROUND_ALPHA, 0.25f))
-    val appBackgroundScale = MutableStateFlow(prefs.getFloat(KEY_APP_BG_SCALE, 1f))
-    val appBackgroundOffsetX = MutableStateFlow(prefs.getFloat(KEY_APP_BG_OFFSET_X, 0f))
-    val appBackgroundOffsetY = MutableStateFlow(prefs.getFloat(KEY_APP_BG_OFFSET_Y, 0f))
-    val reduceMotion = MutableStateFlow(prefs.getBoolean("reduce_motion", false))
-    val opaqueSurfaces = MutableStateFlow(prefs.getBoolean("opaque_surfaces", false))
-    val folderCardAlpha = MutableStateFlow(prefs.getFloat(KEY_FOLDER_CARD_ALPHA, 1.0f))
-
     // 표시 설정 (영속화)
     val columns = MutableStateFlow(loadColumns())
-    val themePalette = MutableStateFlow(loadThemePalette())
-    val darkTheme = MutableStateFlow<Boolean?>(loadTheme())
-    val amoledDark = MutableStateFlow(loadAmoledDark())
     val groupByDate = MutableStateFlow(loadGroupByDate())
     // 보기 모드 (폴더 그리드, 폴더 목록, 폴더 탐색기, 전체 타임라인)
     val viewMode = MutableStateFlow(loadViewMode())
+    private var viewModeBeforeFavorites = com.np.gallery.model.ViewMode.TIMELINE
     val albumViewMode = MutableStateFlow(loadAlbumViewMode())
     val slideshowIntervalSeconds = MutableStateFlow(loadSlideshowInterval())
 
@@ -176,10 +164,6 @@ class GalleryViewModel @JvmOverloads constructor(
             FolderSortOrder.COUNT_ASC -> albums.sortedBy { it.count }
         }
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
-
-    // DIY 커스텀 팔레트 목록 및 현재 활성 커스텀 팔레트
-    val customPalettes = MutableStateFlow(loadCustomPalettes())
-    val activeCustomPalette = MutableStateFlow(loadActiveCustomPalette())
 
     // 계층형 폴더 트리
     private val _folderTree = MutableStateFlow<List<com.np.gallery.model.FolderNode>>(emptyList())
@@ -237,6 +221,11 @@ class GalleryViewModel @JvmOverloads constructor(
     val operationSnackbar: StateFlow<OperationSnackbar?> = _operationSnackbar.asStateFlow()
     private val _recentUndo = MutableStateFlow<OperationSnackbar?>(null)
     val recentUndo: StateFlow<OperationSnackbar?> = _recentUndo.asStateFlow()
+
+    // 짧은 안내 메시지 (예전 Toast). MainActivity의 AppMessageHost가 스낵바로 표시한다.
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+    fun showMessage(text: String) { _messages.tryEmit(text) }
 
     private val progressLock = Any()
     // 진행 카드를 차지한 작업. 동시에 두 번째 작업이 돌면 그 작업은 표시/취소 없이 조용히 진행한다.
@@ -610,9 +599,12 @@ class GalleryViewModel @JvmOverloads constructor(
 
     fun setViewMode(mode: com.np.gallery.model.ViewMode) {
         clearSelection()
+        if (mode == com.np.gallery.model.ViewMode.FAVORITES && viewMode.value != mode) viewModeBeforeFavorites = viewMode.value
         viewMode.value = mode
-        prefs.edit().putString(KEY_VIEW_MODE, mode.name).apply()
+        if (mode != com.np.gallery.model.ViewMode.FAVORITES) prefs.edit().putString(KEY_VIEW_MODE, mode.name).apply()
     }
+
+    fun leaveFavorites() = setViewMode(viewModeBeforeFavorites)
 
     fun setExplorerPath(path: String?) {
         clearSelection()
@@ -749,39 +741,6 @@ class GalleryViewModel @JvmOverloads constructor(
         prefs.edit().putString(KEY_FOLDER_SORT, s.name).apply()
     }
 
-    // 커스텀 팔레트 활성화 (기존 ThemePalette 선택 해제)
-    fun setCustomPalette(palette: CustomPalette) {
-        activeCustomPalette.value = palette
-        prefs.edit().putString(KEY_ACTIVE_CUSTOM_PALETTE, palette.id).apply()
-    }
-
-    // 커스텀 팔레트 비활성화 (일반 ThemePalette로 복귀)
-    fun clearCustomPalette() {
-        activeCustomPalette.value = null
-        prefs.edit().remove(KEY_ACTIVE_CUSTOM_PALETTE).apply()
-    }
-
-    // 커스텀 팔레트 추가
-    fun addCustomPalette(palette: CustomPalette) {
-        val updated = customPalettes.value.toMutableList()
-        updated.add(palette)
-        customPalettes.value = updated
-        saveCustomPalettes(updated)
-        // 새로 추가된 팔레트 즉시 활성화
-        setCustomPalette(palette)
-    }
-
-    // 커스텀 팔레트 삭제
-    fun deleteCustomPalette(paletteId: String) {
-        val updated = customPalettes.value.filter { it.id != paletteId }
-        customPalettes.value = updated
-        saveCustomPalettes(updated)
-        if (activeCustomPalette.value?.id == paletteId) {
-            clearCustomPalette()
-        }
-    }
-
-
     fun setColumns(c: Int) {
         val v = c.coerceIn(2, 6)
         columns.value = v
@@ -797,40 +756,6 @@ class GalleryViewModel @JvmOverloads constructor(
         prefs.edit().putStringSet(KEY_LIST_MODE_SCREENS, next).apply()
     }
 
-    fun setThemePalette(palette: ThemePalette) {
-        themePalette.value = palette
-        // 일반 팔레트 선택 시 커스텀 팔레트 비활성화
-        clearCustomPalette()
-        prefs.edit().putString(KEY_THEME_PALETTE, palette.id).apply()
-        when {
-            palette.isLightOnly -> {
-                setTheme(false)
-                setAmoledDark(false)
-            }
-            palette == ThemePalette.MIDNIGHT_DARK -> {
-                setTheme(true)
-                setAmoledDark(false)
-            }
-            palette == ThemePalette.AMOLED_BLACK -> {
-                setTheme(true)
-                setAmoledDark(true)
-            }
-        }
-    }
-
-    // null = 시스템 설정 따름
-    fun setTheme(b: Boolean?) {
-        darkTheme.value = b
-        val e = prefs.edit()
-        if (b == null) e.remove(KEY_THEME) else e.putBoolean(KEY_THEME, b)
-        e.apply()
-    }
-
-    fun setAmoledDark(enabled: Boolean) {
-        amoledDark.value = enabled
-        prefs.edit().putBoolean(KEY_AMOLED_DARK, enabled).apply()
-    }
-
     fun setGroupByDate(enabled: Boolean) {
         groupByDate.value = enabled
         prefs.edit().putBoolean(KEY_GROUP_BY_DATE, enabled).apply()
@@ -839,16 +764,6 @@ class GalleryViewModel @JvmOverloads constructor(
     fun setAlbumViewMode(mode: AlbumViewMode) {
         albumViewMode.value = mode
         prefs.edit().putString(KEY_ALBUM_VIEW_MODE, mode.name).apply()
-    }
-
-    fun setReduceMotion(value: Boolean) {
-        reduceMotion.value = value
-        prefs.edit().putBoolean("reduce_motion", value).apply()
-    }
-
-    fun setOpaqueSurfaces(value: Boolean) {
-        opaqueSurfaces.value = value
-        prefs.edit().putBoolean("opaque_surfaces", value).apply()
     }
 
     fun setSlideshowIntervalSeconds(seconds: Int) {
@@ -924,59 +839,6 @@ class GalleryViewModel @JvmOverloads constructor(
         securePrefs.edit().remove(KEY_HIDDEN_PASSWORD).apply()
         hasHiddenPassword.value = false
         loadTrash()
-    }
-
-    fun setAppBackground(
-        uri: String?,
-        alpha: Float = appBackgroundAlpha.value,
-        scale: Float = appBackgroundScale.value,
-        offsetX: Float = appBackgroundOffsetX.value,
-        offsetY: Float = appBackgroundOffsetY.value
-    ) {
-        appBackgroundUri.value = uri
-        appBackgroundAlpha.value = alpha
-        appBackgroundScale.value = scale
-        appBackgroundOffsetX.value = offsetX
-        appBackgroundOffsetY.value = offsetY
-        val e = prefs.edit()
-        if (uri == null) {
-            e.remove(KEY_APP_BACKGROUND_URI)
-            e.remove(KEY_APP_BG_SCALE)
-            e.remove(KEY_APP_BG_OFFSET_X)
-            e.remove(KEY_APP_BG_OFFSET_Y)
-        } else {
-            e.putString(KEY_APP_BACKGROUND_URI, uri)
-            e.putFloat(KEY_APP_BG_SCALE, scale)
-            e.putFloat(KEY_APP_BG_OFFSET_X, offsetX)
-            e.putFloat(KEY_APP_BG_OFFSET_Y, offsetY)
-        }
-        e.putFloat(KEY_APP_BACKGROUND_ALPHA, alpha)
-        e.apply()
-    }
-
-    fun setAppBackgroundTransform(scale: Float, offsetX: Float, offsetY: Float) {
-        appBackgroundScale.value = scale
-        appBackgroundOffsetX.value = offsetX
-        appBackgroundOffsetY.value = offsetY
-        prefs.edit()
-            .putFloat(KEY_APP_BG_SCALE, scale)
-            .putFloat(KEY_APP_BG_OFFSET_X, offsetX)
-            .putFloat(KEY_APP_BG_OFFSET_Y, offsetY)
-            .apply()
-    }
-
-    fun setFolderCardAlpha(alpha: Float) {
-        folderCardAlpha.value = alpha
-        prefs.edit().putFloat(KEY_FOLDER_CARD_ALPHA, alpha).apply()
-    }
-
-    fun setAppBackgroundAlpha(alpha: Float) {
-        appBackgroundAlpha.value = alpha
-        prefs.edit().putFloat(KEY_APP_BACKGROUND_ALPHA, alpha).apply()
-    }
-
-    fun clearAppBackground() {
-        setAppBackground(null, alpha = 0.25f, scale = 1f, offsetX = 0f, offsetY = 0f)
     }
 
     fun hideFolder(folderPath: String) {
@@ -1253,6 +1115,10 @@ class GalleryViewModel @JvmOverloads constructor(
             return visibleItems.value
         }
 
+        if (viewMode.value == com.np.gallery.model.ViewMode.FAVORITES) {
+            return favoriteItems.value
+        }
+
         return emptyList()
     }
 
@@ -1316,7 +1182,7 @@ class GalleryViewModel @JvmOverloads constructor(
                     val uris = (allTargetItems.map { it.uri }.filter { it.scheme == "content" } + scopedStorageFolderUris).distinct()
                     // MediaStore에 없는 파일(file:// 항목)은 이 권한 없이 휴지통으로 보낼 수 없다 → 조용히 되살아나지 않게 안내
                     if (allTargetItems.any { it.uri.scheme != "content" }) {
-                        showToast(str(R.string.core_system_trash_unindexed))
+                        showMessage(str(R.string.core_system_trash_unindexed))
                     }
                     val sender = repository.createTrashRequest(uris, trash = true)
                     if (sender != null) {
@@ -1400,13 +1266,7 @@ class GalleryViewModel @JvmOverloads constructor(
                     )
 
                     if (totalFailures > 0) {
-                        withContext(Dispatchers.Main) {
-                            android.widget.Toast.makeText(
-                                getApplication(),
-                                str(R.string.core_trash_move_failed_count, totalFailures),
-                                android.widget.Toast.LENGTH_LONG
-                            ).show()
-                        }
+                        showMessage(str(R.string.core_trash_move_failed_count, totalFailures))
                     }
                     loadTrash()
                     load()
@@ -1713,9 +1573,7 @@ class GalleryViewModel @JvmOverloads constructor(
                     if (result.isAllSuccess) {
                         loadTrash()
                     } else {
-                        withContext(Dispatchers.Main) {
-                            android.widget.Toast.makeText(getApplication(), str(R.string.core_trash_move_failed), android.widget.Toast.LENGTH_SHORT).show()
-                        }
+                        showMessage(str(R.string.core_trash_move_failed))
                     }
                     load()
                     refreshCurrentExplorer()
@@ -1833,12 +1691,12 @@ class GalleryViewModel @JvmOverloads constructor(
 
     private fun requestSystemApproval(uris: List<Uri>, createSender: (List<Uri>) -> IntentSender?) {
         if (_isDeleteInProgress.value || _pendingDeleteOp.value != null) {
-            showToast(str(R.string.core_retry_after_current_task))
+            showMessage(str(R.string.core_retry_after_current_task))
             return
         }
         val sender = try { createSender(uris) } catch (_: Exception) { null }
         if (sender == null) {
-            showToast(str(R.string.core_system_trash_failed))
+            showMessage(str(R.string.core_system_trash_failed))
             return
         }
         _isDeleteInProgress.value = true
@@ -2014,12 +1872,6 @@ class GalleryViewModel @JvmOverloads constructor(
     fun effectiveTrashRetentionDays(configuredDays: Int): Int =
         if (useSystemTrash()) SYSTEM_TRASH_RETENTION_DAYS else configuredDays
 
-    private fun showToast(message: String) {
-        viewModelScope.launch(Dispatchers.Main) {
-            android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_SHORT).show()
-        }
-    }
-
     suspend fun getPhotosForPicker(includeHidden: Boolean): List<MediaItem> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         repository.queryImages(sortOrder.value, includeHidden).filter { !it.isVideo }
     }
@@ -2087,20 +1939,10 @@ class GalleryViewModel @JvmOverloads constructor(
         SortOrder.valueOf(prefs.getString(KEY_SORT, SortOrder.NEWEST.name)!!)
     }.getOrDefault(SortOrder.NEWEST)
 
-    private fun loadThemePalette(): ThemePalette {
-        val id = prefs.getString(KEY_THEME_PALETTE, ThemePalette.FOREST_SAGE.id)
-        return ThemePalette.fromId(id)
-    }
-
-    private fun loadTheme(): Boolean? =
-        if (prefs.contains(KEY_THEME)) prefs.getBoolean(KEY_THEME, false) else null
-
-    private fun loadAmoledDark(): Boolean =
-        prefs.getBoolean(KEY_AMOLED_DARK, false)
-
     private fun loadViewMode(): com.np.gallery.model.ViewMode = runCatching {
         com.np.gallery.model.ViewMode.valueOf(prefs.getString(KEY_VIEW_MODE, com.np.gallery.model.ViewMode.EXPLORER.name)!!)
     }.getOrDefault(com.np.gallery.model.ViewMode.EXPLORER)
+        .let { if (it == com.np.gallery.model.ViewMode.FAVORITES) com.np.gallery.model.ViewMode.EXPLORER else it }
 
     private fun loadGroupByDate(): Boolean =
         prefs.getBoolean(KEY_GROUP_BY_DATE, true)
@@ -2118,46 +1960,6 @@ class GalleryViewModel @JvmOverloads constructor(
     private fun loadFolderSort(): FolderSortOrder = runCatching {
         FolderSortOrder.valueOf(prefs.getString(KEY_FOLDER_SORT, FolderSortOrder.NAME.name)!!)
     }.getOrDefault(FolderSortOrder.NAME)
-
-    private fun loadCustomPalettes(): List<CustomPalette> {
-        return try {
-            val jsonStr = prefs.getString(KEY_CUSTOM_PALETTES, null) ?: return emptyList()
-            val arr = JSONArray(jsonStr)
-            (0 until arr.length()).map { i ->
-                val obj = arr.getJSONObject(i)
-                CustomPalette(
-                    id = obj.getString("id"),
-                    title = obj.getString("title"),
-                    primaryColorHex = obj.getString("primary"),
-                    secondaryColorHex = obj.getString("secondary"),
-                    backgroundColorHex = obj.getString("background"),
-                    isDark = obj.optBoolean("isDark", false)
-                )
-            }
-        } catch (e: Exception) {
-            emptyList()
-        }
-    }
-
-    private fun saveCustomPalettes(palettes: List<CustomPalette>) {
-        val arr = JSONArray()
-        palettes.forEach { p ->
-            arr.put(JSONObject().apply {
-                put("id", p.id)
-                put("title", p.title)
-                put("primary", p.primaryColorHex)
-                put("secondary", p.secondaryColorHex)
-                put("background", p.backgroundColorHex)
-                put("isDark", p.isDark)
-            })
-        }
-        prefs.edit().putString(KEY_CUSTOM_PALETTES, arr.toString()).apply()
-    }
-
-    private fun loadActiveCustomPalette(): CustomPalette? {
-        val activeId = prefs.getString(KEY_ACTIVE_CUSTOM_PALETTE, null) ?: return null
-        return loadCustomPalettes().find { it.id == activeId }
-    }
 
     internal fun deleteEmptyDirectoriesBottomUp(dir: File) {
         if (!dir.exists() || !dir.isDirectory) return
@@ -2186,22 +1988,11 @@ class GalleryViewModel @JvmOverloads constructor(
         private const val KEY_SORT = "sort"
         private const val KEY_FOLDER_SORT = "folder_sort"
         private const val KEY_SHOW_HIDDEN = "show_hidden"
-        private const val KEY_THEME_PALETTE = "theme_palette"
-        private const val KEY_THEME = "theme"
-        private const val KEY_AMOLED_DARK = "amoled_dark"
         private const val KEY_GROUP_BY_DATE = "group_by_date"
         private const val KEY_ALBUM_VIEW_MODE = "album_view_mode"
         private const val KEY_VIEW_MODE = "view_mode"
         private const val KEY_SLIDESHOW_INTERVAL = "slideshow_interval"
-        private const val KEY_CUSTOM_PALETTES = "custom_palettes"
-        private const val KEY_ACTIVE_CUSTOM_PALETTE = "active_custom_palette"
         private const val KEY_EXPLORER_VIEW_TYPE = "explorer_view_type"
-        const val KEY_APP_BACKGROUND_URI = "app_background_uri"
-        const val KEY_APP_BACKGROUND_ALPHA = "app_background_alpha"
-        const val KEY_APP_BG_SCALE = "app_bg_scale"
-        const val KEY_APP_BG_OFFSET_X = "app_bg_offset_x"
-        const val KEY_APP_BG_OFFSET_Y = "app_bg_offset_y"
-        const val KEY_FOLDER_CARD_ALPHA = "folder_card_alpha"
         const val KEY_HIDDEN_PASSWORD = "hidden_password"
     }
 }

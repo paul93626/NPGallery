@@ -36,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.os.ConfigurationCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.repeatCount
@@ -73,7 +73,7 @@ internal const val READABLE_SURFACE_ALPHA = 0.92f
 // 사용자가 앱 배경 이미지를 지정했는지 (지정했을 때만 글자 받침을 깐다)
 @Composable
 internal fun rememberHasAppBackground(vm: GalleryViewModel): Boolean {
-    val appBackgroundUri by vm.appBackgroundUri.collectAsState()
+    val appBackgroundUri by vm.appearance.appBackgroundUri.collectAsStateWithLifecycle()
     return appBackgroundUri != null && !com.np.gallery.ui.components.LocalOpaqueSurfaces.current
 }
 
@@ -313,7 +313,7 @@ internal fun GalleryAlbumsGrid(
     inSelection: Boolean,
     pickerMode: Boolean
 ) {
-    val savedCardAlpha by vm.folderCardAlpha.collectAsState()
+    val savedCardAlpha by vm.appearance.folderCardAlpha.collectAsStateWithLifecycle()
     val folderCardAlpha = if (com.np.gallery.ui.components.LocalOpaqueSurfaces.current) 1f else savedCardAlpha
     val hasBackground = rememberHasAppBackground(vm)
     AlbumsGridView(
@@ -352,7 +352,7 @@ internal fun GalleryAlbumsList(
     inSelection: Boolean,
     pickerMode: Boolean
 ) {
-    val savedCardAlpha by vm.folderCardAlpha.collectAsState()
+    val savedCardAlpha by vm.appearance.folderCardAlpha.collectAsStateWithLifecycle()
     val folderCardAlpha = if (com.np.gallery.ui.components.LocalOpaqueSurfaces.current) 1f else savedCardAlpha
     val hasBackground = rememberHasAppBackground(vm)
     AlbumsListView(

@@ -1,16 +1,15 @@
 package com.np.gallery.ui.screens
 
-import android.widget.Toast
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.np.gallery.R
 import com.np.gallery.ui.GalleryViewModel
 import com.np.gallery.ui.components.ChangePasswordDialog
@@ -39,9 +38,9 @@ internal fun SettingsDialogsHost(
     onDismissDiyPaletteDialog: () -> Unit
 ) {
     val context = LocalContext.current
-    val trashItems by vm.trashItems.collectAsState()
-    val protectedMode by vm.hasHiddenPassword.collectAsState()
-    val hiddenVisible by vm.showHidden.collectAsState()
+    val trashItems by vm.trashItems.collectAsStateWithLifecycle()
+    val protectedMode by vm.hasHiddenPassword.collectAsStateWithLifecycle()
+    val hiddenVisible by vm.showHidden.collectAsStateWithLifecycle()
     if (showEmptyTrashConfirmDialog && protectedMode && !hiddenVisible) {
         vm.getHiddenPasswordHash()?.let { hash ->
             VerifyPasswordDialog(correctHash = hash, onDismissRequest = onDismissEmptyTrashConfirmDialog,
@@ -75,7 +74,7 @@ internal fun SettingsDialogsHost(
                     onClick = {
                         onDismissEmptyTrashConfirmDialog()
                         vm.emptyTrash()
-                        Toast.makeText(context, context.getString(R.string.settings_trash_emptied_toast), Toast.LENGTH_SHORT).show()
+                        vm.showMessage(context.getString(R.string.settings_trash_emptied_toast))
                     }
                 ) {
                     Text(stringResource(R.string.settings_trash_empty), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
@@ -96,7 +95,7 @@ internal fun SettingsDialogsHost(
             onPasswordCreated = { hash ->
                 vm.setHiddenPassword(hash)
                 onDismissCreatePasswordDialog()
-                Toast.makeText(context, context.getString(R.string.settings_password_created_toast), Toast.LENGTH_SHORT).show()
+                vm.showMessage(context.getString(R.string.settings_password_created_toast))
             }
         )
     }
@@ -109,7 +108,7 @@ internal fun SettingsDialogsHost(
             onPasswordChanged = { newHash ->
                 vm.setHiddenPassword(newHash)
                 onDismissChangePasswordDialog()
-                Toast.makeText(context, context.getString(R.string.settings_password_changed_toast), Toast.LENGTH_SHORT).show()
+                vm.showMessage(context.getString(R.string.settings_password_changed_toast))
             }
         )
     }
@@ -123,7 +122,7 @@ internal fun SettingsDialogsHost(
             onSuccess = {
                 vm.removeHiddenPassword()
                 onDismissRemovePasswordDialog()
-                Toast.makeText(context, context.getString(R.string.settings_password_removed_toast), Toast.LENGTH_SHORT).show()
+                vm.showMessage(context.getString(R.string.settings_password_removed_toast))
             }
         )
     }
@@ -133,7 +132,7 @@ internal fun SettingsDialogsHost(
         DiyPaletteDialog(
             onDismiss = onDismissDiyPaletteDialog,
             onConfirm = { palette ->
-                vm.addCustomPalette(palette)
+                vm.appearance.addCustomPalette(palette)
                 onDismissDiyPaletteDialog()
             }
         )

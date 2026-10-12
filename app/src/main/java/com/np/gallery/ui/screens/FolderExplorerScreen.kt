@@ -56,12 +56,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -114,18 +114,18 @@ fun FolderExplorerScreen(
     allowMultiple: Boolean = false,
     onPickItems: (List<MediaItem>) -> Unit = {}
 ) {
-    val explorerViewType by vm.explorerViewType.collectAsState()
-    val treeExpandedPaths by vm.treeExpandedPaths.collectAsState()
-    val selectedTreeFolder by vm.selectedTreeFolder.collectAsState()
-    val currentPath by vm.currentExplorerPath.collectAsState()
-    val columns by vm.columns.collectAsState()
-    val hiddenVisible by vm.showHidden.collectAsState()
+    val explorerViewType by vm.explorerViewType.collectAsStateWithLifecycle()
+    val treeExpandedPaths by vm.treeExpandedPaths.collectAsStateWithLifecycle()
+    val selectedTreeFolder by vm.selectedTreeFolder.collectAsStateWithLifecycle()
+    val currentPath by vm.currentExplorerPath.collectAsStateWithLifecycle()
+    val columns by vm.columns.collectAsStateWithLifecycle()
+    val hiddenVisible by vm.showHidden.collectAsStateWithLifecycle()
 
     Column(modifier = Modifier.fillMaxSize()) {
         // 뷰 모드에 따른 화면 렌더링 (상단 앱바 드롭다운 메뉴로 제어)
         if (explorerViewType == com.np.gallery.model.ExplorerViewType.TREE) {
             // 트리 모드일 때만 구독: 탐색기 모드에서 물리 폴더 트리 순회가 매번 돌지 않도록
-            val flattenedTreeNodes by vm.flattenedTreeNodes.collectAsState()
+            val flattenedTreeNodes by vm.flattenedTreeNodes.collectAsStateWithLifecycle()
             FolderTreeView(
                 navController = navController,
                 vm = vm,
@@ -171,17 +171,17 @@ private fun FolderTreeView(
     onSelectFolder: (FolderNode) -> Unit
 ) {
     var accumulatedZoom by remember { mutableFloatStateOf(1f) }
-    val selection by vm.selection.collectAsState()
-    val selectedFolders by vm.selectedFolders.collectAsState()
+    val selection by vm.selection.collectAsStateWithLifecycle()
+    val selectedFolders by vm.selectedFolders.collectAsStateWithLifecycle()
     val inSelectionMode = selection.isNotEmpty() || selectedFolders.isNotEmpty()
     val haptic = LocalHapticFeedback.current
     val hasBackground = rememberHasAppBackground(vm)
 
     // 선택된 폴더 내 미디어 목록 비동기 로드
     var selectedMedia by remember(selectedFolder) { mutableStateOf<List<MediaItem>>(emptyList()) }
-    val allItems by vm.items.collectAsState()
-    val explorerRefreshTrigger by vm.explorerRefreshTrigger.collectAsState()
-    val sortOrder by vm.sortOrder.collectAsState()
+    val allItems by vm.items.collectAsStateWithLifecycle()
+    val explorerRefreshTrigger by vm.explorerRefreshTrigger.collectAsStateWithLifecycle()
+    val sortOrder by vm.sortOrder.collectAsStateWithLifecycle()
 
     LaunchedEffect(selectedFolder, allItems, explorerRefreshTrigger, sortOrder) {
         val generation = vm.hiddenLockGeneration.value
@@ -380,7 +380,7 @@ private fun FolderTreeView(
                         ) {
                             val treeGridState = rememberLazyGridState()
                             val treeDragState = rememberDragSelectState(treeGridState)
-                            val treeListModes by vm.listModeScreens.collectAsState()
+                            val treeListModes by vm.listModeScreens.collectAsStateWithLifecycle()
                             val treeIsList = MediaListScreen.EXPLORER in treeListModes
                             val treeOrderedIds = remember(selectedMedia) { selectedMedia.map { it.id } }
                             LazyVerticalGrid(
@@ -594,18 +594,18 @@ private fun DirectoryBrowserView(
         if (currentPath.isNullOrBlank()) internalStorageLabel else targetDir.name
     }
 
-    val showHidden by vm.showHidden.collectAsState()
-    val readerGeneration by vm.hiddenLockGeneration.collectAsState()
+    val showHidden by vm.showHidden.collectAsStateWithLifecycle()
+    val readerGeneration by vm.hiddenLockGeneration.collectAsStateWithLifecycle()
     var currentFolders by remember(targetDir, readerGeneration) { mutableStateOf<List<FolderNode>>(emptyList()) }
     var currentMedia by remember(targetDir, readerGeneration) { mutableStateOf<List<MediaItem>>(emptyList()) }
     var loadedDir by remember(targetDir, readerGeneration) { mutableStateOf<File?>(null) }
 
-    val allItems by vm.items.collectAsState()
-    val savedCardAlpha by vm.folderCardAlpha.collectAsState()
+    val allItems by vm.items.collectAsStateWithLifecycle()
+    val savedCardAlpha by vm.appearance.folderCardAlpha.collectAsStateWithLifecycle()
     val folderCardAlpha = if (com.np.gallery.ui.components.LocalOpaqueSurfaces.current) 1f else savedCardAlpha
-    val explorerRefreshTrigger by vm.explorerRefreshTrigger.collectAsState()
-    val isLoading by vm.isLoading.collectAsState()
-    val sortOrder by vm.sortOrder.collectAsState()
+    val explorerRefreshTrigger by vm.explorerRefreshTrigger.collectAsStateWithLifecycle()
+    val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+    val sortOrder by vm.sortOrder.collectAsStateWithLifecycle()
 
     LaunchedEffect(targetDir, allItems, showHidden, explorerRefreshTrigger, isLoading, sortOrder) {
         val generation = vm.hiddenLockGeneration.value
@@ -632,8 +632,8 @@ private fun DirectoryBrowserView(
     }
 
     var accumulatedZoom by remember { mutableFloatStateOf(1f) }
-    val selection by vm.selection.collectAsState()
-    val selectedFolders by vm.selectedFolders.collectAsState()
+    val selection by vm.selection.collectAsStateWithLifecycle()
+    val selectedFolders by vm.selectedFolders.collectAsStateWithLifecycle()
     val inSelectionMode = selection.isNotEmpty() || selectedFolders.isNotEmpty()
     val haptic = LocalHapticFeedback.current
     val hasBackground = rememberHasAppBackground(vm)
@@ -679,7 +679,7 @@ private fun DirectoryBrowserView(
             ) {
                 val gridState = rememberLazyGridState()
                 val dragSelectState = rememberDragSelectState(gridState)
-                val listModeScreens by vm.listModeScreens.collectAsState()
+                val listModeScreens by vm.listModeScreens.collectAsStateWithLifecycle()
                 val isList = MediaListScreen.EXPLORER in listModeScreens
                 // 폴더 카드는 제외하고 파일만 드래그 선택 대상
                 val mediaOrderedIds = remember(currentMedia) { currentMedia.map { it.id } }

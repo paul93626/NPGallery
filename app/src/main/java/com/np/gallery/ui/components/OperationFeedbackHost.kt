@@ -25,7 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +36,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.np.gallery.R
 import com.np.gallery.data.OperationKind
 import com.np.gallery.data.OperationProgress
@@ -65,9 +65,9 @@ private const val UNDO_SNACKBAR_MS = 4_000L
 @Composable
 fun OperationFeedbackHost(vm: GalleryViewModel, modifier: Modifier = Modifier) {
     val reducedMotion = LocalReducedMotion.current
-    val progress by vm.operationProgress.collectAsState()
-    val snackbar by vm.operationSnackbar.collectAsState()
-    val recentUndo by vm.recentUndo.collectAsState()
+    val progress by vm.operationProgress.collectAsStateWithLifecycle()
+    val snackbar by vm.operationSnackbar.collectAsStateWithLifecycle()
+    val recentUndo by vm.recentUndo.collectAsStateWithLifecycle()
     val hostState = remember { SnackbarHostState() }
 
     val accessibility = LocalAccessibilityManager.current
@@ -212,5 +212,18 @@ private fun snackbarMessage(event: OperationSnackbar): String? = when (event.kin
         else -> stringResource(R.string.core_op_undone, event.count)
     }
     OperationKind.RENAME -> null // 이름 변경은 기존 토스트로 알린다
+}
+
+/** 전역 안내 스낵바: vm.messages를 받아 짧게 표시한다. MainActivity 루트에 하나만 둔다. */
+@Composable
+fun AppMessageHost(vm: GalleryViewModel, modifier: Modifier = Modifier) {
+    val hostState = remember { SnackbarHostState() }
+    LaunchedEffect(vm) {
+        vm.messages.collect { text ->
+            hostState.currentSnackbarData?.dismiss()
+            hostState.showSnackbar(message = text, duration = SnackbarDuration.Short)
+        }
+    }
+    SnackbarHost(hostState, modifier)
 }
 

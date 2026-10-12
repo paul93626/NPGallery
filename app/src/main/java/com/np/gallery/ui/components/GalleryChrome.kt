@@ -21,14 +21,10 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -37,17 +33,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.np.gallery.R
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 // 첫 로딩 동안 폴더 카드 자리를 미리 채우는 스켈레톤 (빈 화면·"항목 없음" 깜빡임 대신)
 @Composable
 fun SkeletonGrid(columns: Int, modifier: Modifier = Modifier) {
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     val reduced = LocalReducedMotion.current || !lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
     val pulse = if (reduced) 1f else {
         val animated by rememberInfiniteTransition(label = "skeleton").animateFloat(
@@ -71,32 +66,6 @@ fun SkeletonGrid(columns: Int, modifier: Modifier = Modifier) {
                     .graphicsLayer { alpha = pulse }
                     .clip(RoundedCornerShape(16.dp))
                     .background(tile)
-            )
-        }
-    }
-}
-
-// 전체 / 사진 / 동영상 필터 칩 (ViewModel의 mimeTypeFilter 재사용)
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun MediaTypeChips(selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-    ) {
-        listOf(
-            null to stringResource(R.string.gallery_filter_all),
-            "image/*" to stringResource(R.string.photo),
-            "video/*" to stringResource(R.string.gallery_filter_videos)
-        ).forEach { (mime, label) ->
-            FilterChip(
-                selected = selected == mime,
-                onClick = { onSelect(mime) },
-                label = { Text(label) },
-                shape = CircleShape,
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalOpaqueSurfaces.current) 1f else 0.55f)
-                )
             )
         }
     }

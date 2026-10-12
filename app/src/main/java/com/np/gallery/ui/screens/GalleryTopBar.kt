@@ -1,6 +1,5 @@
 package com.np.gallery.ui.screens
 
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -24,9 +23,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -67,7 +67,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,7 +75,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -85,6 +83,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.np.gallery.R
 import com.np.gallery.data.SearchMediaType
@@ -199,7 +198,7 @@ private fun GalleryPickerTopBar(
         navigationIcon = {
             if (albumFilter != null) {
                 IconButton(onClick = { vm.setAlbumFilter(null) }) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.gallery_cd_exit_folder))
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.gallery_cd_exit_folder))
                 }
             } else {
                 IconButton(onClick = onCancelPicker) {
@@ -252,13 +251,12 @@ private fun GalleryDefaultTopBar(
     columns: Int,
     appBackgroundUri: String?
 ) {
-    val context = LocalContext.current
-    val groupByDate by vm.groupByDate.collectAsState()
-    val explorerViewType by vm.explorerViewType.collectAsState()
-    val trashEnabled by vm.trashEnabled.collectAsState()
-    val trashItems by vm.trashItems.collectAsState()
-    val showHidden by vm.showHidden.collectAsState()
-    val hasHiddenPassword by vm.hasHiddenPassword.collectAsState()
+    val groupByDate by vm.groupByDate.collectAsStateWithLifecycle()
+    val explorerViewType by vm.explorerViewType.collectAsStateWithLifecycle()
+    val trashEnabled by vm.trashEnabled.collectAsStateWithLifecycle()
+    val trashItems by vm.trashItems.collectAsStateWithLifecycle()
+    val showHidden by vm.showHidden.collectAsStateWithLifecycle()
+    val hasHiddenPassword by vm.hasHiddenPassword.collectAsStateWithLifecycle()
     val folderNotFoundMsg = stringResource(R.string.gallery_toast_folder_not_found)
     val hiddenItemsHiddenMsg = stringResource(R.string.gallery_toast_hidden_items_hidden)
 
@@ -271,14 +269,14 @@ private fun GalleryDefaultTopBar(
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                     )
                     Text(
-                        text = stringResource(R.string.gallery_media_count, visibleItemCount),
+                        text = pluralStringResource(R.plurals.gallery_media_count, visibleItemCount, visibleItemCount),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             } else {
                 Text(
-                    text = stringResource(R.string.tab_gallery),
+                    text = stringResource(if (viewMode == ViewMode.FAVORITES) R.string.gallery_favorites else R.string.tab_gallery),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                 )
             }
@@ -286,7 +284,7 @@ private fun GalleryDefaultTopBar(
         navigationIcon = {
             if (albumFilter != null) {
                 IconButton(onClick = { vm.setAlbumFilter(null) }) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.gallery_cd_back_to_all))
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.gallery_cd_back_to_all))
                 }
             }
         },
@@ -332,7 +330,8 @@ private fun GalleryDefaultTopBar(
                     val isExplorer = viewMode == ViewMode.EXPLORER && explorerViewType == com.np.gallery.model.ExplorerViewType.BROWSER
 
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.gallery_view_menu_folders, if (isFolders) "✓" else "")) },
+                        text = { Text(stringResource(R.string.gallery_view_menu_folders)) },
+                        trailingIcon = if (isFolders) ({ Icon(Icons.Filled.Check, contentDescription = null) }) else null,
                         onClick = {
                             vm.setAlbumFilter(null)
                             vm.setViewMode(ViewMode.ALBUMS_GRID)
@@ -340,7 +339,8 @@ private fun GalleryDefaultTopBar(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.gallery_view_menu_all_photos, if (isTimeline) "✓" else "")) },
+                        text = { Text(stringResource(R.string.gallery_view_menu_all_photos)) },
+                        trailingIcon = if (isTimeline) ({ Icon(Icons.Filled.Check, contentDescription = null) }) else null,
                         onClick = {
                             vm.setAlbumFilter(null)
                             vm.setViewMode(ViewMode.TIMELINE)
@@ -348,7 +348,8 @@ private fun GalleryDefaultTopBar(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.gallery_view_menu_tree, if (isTree) "✓" else "")) },
+                        text = { Text(stringResource(R.string.gallery_view_menu_tree)) },
+                        trailingIcon = if (isTree) ({ Icon(Icons.Filled.Check, contentDescription = null) }) else null,
                         onClick = {
                             vm.setAlbumFilter(null)
                             vm.setViewMode(ViewMode.EXPLORER)
@@ -357,7 +358,8 @@ private fun GalleryDefaultTopBar(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.gallery_view_menu_explorer, if (isExplorer) "✓" else "")) },
+                        text = { Text(stringResource(R.string.gallery_view_menu_explorer)) },
+                        trailingIcon = if (isExplorer) ({ Icon(Icons.Filled.Check, contentDescription = null) }) else null,
                         onClick = {
                             vm.setAlbumFilter(null)
                             vm.setViewMode(ViewMode.EXPLORER)
@@ -398,7 +400,8 @@ private fun GalleryDefaultTopBar(
                 ) {
                     (2..6).forEach { col ->
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.gallery_column_menu_item, col, if (col == columns) "✓" else "")) },
+                            text = { Text(stringResource(R.string.gallery_column_menu_item, col)) },
+                            trailingIcon = if (col == columns) ({ Icon(Icons.Filled.Check, contentDescription = null) }) else null,
                             onClick = {
                                 vm.setColumns(col)
                                 state.showColumnMenu = false
@@ -445,7 +448,7 @@ private fun GalleryDefaultTopBar(
                                     state.folderToRename = resolved
                                     state.showRenameFolderDialog = true
                                 } else {
-                                    Toast.makeText(context, folderNotFoundMsg, Toast.LENGTH_SHORT).show()
+                                    vm.showMessage(folderNotFoundMsg)
                                 }
                             }
                         )
@@ -469,7 +472,8 @@ private fun GalleryDefaultTopBar(
                         },
                         onClick = {
                             state.showOverflowMenu = false
-                            navController.navigate("favorites")
+                            vm.setAlbumFilter(null)
+                            vm.setViewMode(ViewMode.FAVORITES)
                         }
                     )
                     DropdownMenuItem(
@@ -486,7 +490,7 @@ private fun GalleryDefaultTopBar(
                             state.showOverflowMenu = false
                             if (showHidden) {
                                 vm.setShowHidden(false)
-                                Toast.makeText(context, hiddenItemsHiddenMsg, Toast.LENGTH_SHORT).show()
+                                vm.showMessage(hiddenItemsHiddenMsg)
                             } else {
                                 if (hasHiddenPassword) {
                                     state.showVerifyPasswordDialog = true
@@ -520,7 +524,7 @@ private fun GalleryDefaultTopBar(
 // 검색창 애니메이션 (검색어는 여기서만 구독 → 입력할 때마다 화면 전체가 다시 그려지지 않음)
 @Composable
 internal fun ColumnScope.GallerySearchBar(vm: GalleryViewModel, state: GalleryScreenState) {
-    val query by vm.query.collectAsState()
+    val query by vm.query.collectAsStateWithLifecycle()
     // 뒤로 가기(GalleryScreen) 등 어떤 경로로 닫혀도 필터가 남지 않게
     LaunchedEffect(state.showSearchBar) {
         if (!state.showSearchBar) vm.resetSearchFilter()
@@ -562,7 +566,7 @@ internal fun ColumnScope.GallerySearchBar(vm: GalleryViewModel, state: GallerySc
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SearchFilterChips(vm: GalleryViewModel, query: String) {
-    val filter by vm.searchFilter.collectAsState()
+    val filter by vm.searchFilter.collectAsStateWithLifecycle()
     var showDatePicker by remember { mutableStateOf(false) }
     var showFolderPicker by remember { mutableStateOf(false) }
     val chipColors = FilterChipDefaults.filterChipColors(
@@ -664,8 +668,8 @@ private fun SearchFilterChips(vm: GalleryViewModel, query: String) {
         val filterActive = !filter.isDefault
         if (filterActive || query.isNotBlank()) {
             // 결과 수는 필터/검색 중일 때만 구독
-            val resultsSnapshot by vm.visibleItems.collectAsState()
-    val resultsHiddenVisible by vm.showHidden.collectAsState()
+            val resultsSnapshot by vm.visibleItems.collectAsStateWithLifecycle()
+    val resultsHiddenVisible by vm.showHidden.collectAsStateWithLifecycle()
     val results = if (resultsHiddenVisible) resultsSnapshot else resultsSnapshot.filterNot { it.isHidden }
             Text(
                 pluralStringResource(R.plurals.search_result_count, results.size, results.size),
@@ -752,8 +756,8 @@ private fun SearchFolderDialog(
     onDismiss: () -> Unit,
     onSelect: (String?) -> Unit
 ) {
-    val albumsSnapshot by vm.albums.collectAsState()
-    val albumsHiddenVisible by vm.showHidden.collectAsState()
+    val albumsSnapshot by vm.albums.collectAsStateWithLifecycle()
+    val albumsHiddenVisible by vm.showHidden.collectAsStateWithLifecycle()
     val albums = if (albumsHiddenVisible) albumsSnapshot else albumsSnapshot.filterNot { it.isHidden }
     val folders = remember(albums) {
         albums.filter { it.folderPath.isNotBlank() && it.count > 0 }

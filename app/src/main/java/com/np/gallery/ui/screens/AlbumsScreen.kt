@@ -31,16 +31,17 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
@@ -57,10 +58,10 @@ fun AlbumsScreen(
     navController: NavController,
     vm: GalleryViewModel = viewModel()
 ) {
-    val albumsSnapshot by vm.albums.collectAsState()
-    val albumsHiddenVisible by vm.showHidden.collectAsState()
+    val albumsSnapshot by vm.albums.collectAsStateWithLifecycle()
+    val albumsHiddenVisible by vm.showHidden.collectAsStateWithLifecycle()
     val albums = if (albumsHiddenVisible) albumsSnapshot else albumsSnapshot.filterNot { it.isHidden }
-    val albumViewMode by vm.albumViewMode.collectAsState()
+    val albumViewMode by vm.albumViewMode.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -240,7 +241,7 @@ private fun AlbumGridCard(
                     maxLines = 1
                 )
                 Text(
-                    text = stringResource(R.string.gallery_count_short, album.count),
+                    text = pluralStringResource(R.plurals.gallery_count_short, album.count, album.count),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -311,7 +312,7 @@ private fun AlbumListItem(
                     maxLines = 1
                 )
                 Text(
-                    text = stringResource(R.string.gallery_media_count_short, album.count),
+                    text = pluralStringResource(R.plurals.gallery_media_count_short, album.count, album.count),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -8,5 +8,6 @@ enum class ViewMode(@StringRes val labelRes: Int) {
     ALBUMS_GRID(R.string.core_view_mode_albums_grid),
     ALBUMS_LIST(R.string.core_view_mode_albums_list),
     EXPLORER(R.string.core_view_mode_explorer),
-    TIMELINE(R.string.core_view_mode_timeline)
+    TIMELINE(R.string.core_view_mode_timeline),
+    FAVORITES(R.string.gallery_favorites)
 }

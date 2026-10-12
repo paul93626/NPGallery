@@ -5,15 +5,17 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,7 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.np.gallery.ui.components.AppMessageHost
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -30,7 +35,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.np.gallery.ui.GalleryViewModel
-import com.np.gallery.ui.screens.FavoritesScreen
 import com.np.gallery.ui.screens.GalleryScreen
 import com.np.gallery.ui.screens.SettingsScreen
 import com.np.gallery.ui.screens.ViewerScreen
@@ -51,6 +55,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         _currentIntent.value = intent
         // 지난번에 쓰던 테마 배경색으로 창을 먼저 칠해, 첫 Compose 프레임 전까지 색이 바뀌어 보이지 않게 한다
         val windowPrefs = getSharedPreferences(WINDOW_PREFS, MODE_PRIVATE)
@@ -58,14 +63,14 @@ class MainActivity : ComponentActivity() {
             window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(windowPrefs.getInt(KEY_WINDOW_BG, 0)))
         }
         setContent {
-            val appIntent by _currentIntent.collectAsState()
+            val appIntent by _currentIntent.collectAsStateWithLifecycle()
             val vm: GalleryViewModel = viewModel()
-            val themePalette by vm.themePalette.collectAsState()
-            val darkTheme by vm.darkTheme.collectAsState()
-            val amoledDark by vm.amoledDark.collectAsState()
-            val reduceMotion by vm.reduceMotion.collectAsState()
-            val opaque by vm.opaqueSurfaces.collectAsState()
-            val activeCustomPalette by vm.activeCustomPalette.collectAsState()
+            val themePalette by vm.appearance.themePalette.collectAsStateWithLifecycle()
+            val darkTheme by vm.appearance.darkTheme.collectAsStateWithLifecycle()
+            val amoledDark by vm.appearance.amoledDark.collectAsStateWithLifecycle()
+            val reduceMotion by vm.appearance.reduceMotion.collectAsStateWithLifecycle()
+            val opaque by vm.appearance.opaqueSurfaces.collectAsStateWithLifecycle()
+            val activeCustomPalette by vm.appearance.activeCustomPalette.collectAsStateWithLifecycle()
 
             NPTheme(
                 palette = themePalette,
@@ -145,7 +150,7 @@ fun GalleryApp(
 
     // '모든 파일 접근'이 없으면 미디어 권한을 받은 직후 한 번 안내하고('나중에' 가능),
     // 이후엔 이동/복사/이름변경/숨김처럼 실제로 필요한 기능을 누를 때 ViewModel이 다시 요청한다.
-    val allFilesRequest by vm.allFilesAccessRequest.collectAsState()
+    val allFilesRequest by vm.allFilesAccessRequest.collectAsStateWithLifecycle()
 
     // 다중 권한 요청 launcher (RequestMultiplePermissions) - 부분 허용(일부 권한 허용)도 지원
     val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -169,7 +174,7 @@ fun GalleryApp(
     }
 
     // 설정 화면 등에서 돌아왔을 때 권한 상태 실제 변경 여부 감지
-    val protectedMode by vm.hasHiddenPassword.collectAsState()
+    val protectedMode by vm.hasHiddenPassword.collectAsStateWithLifecycle()
     androidx.compose.runtime.SideEffect {
         val window = (context as? android.app.Activity)?.window
         if (protectedMode) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
@@ -213,7 +218,7 @@ fun GalleryApp(
     }
 
     // Scoped Storage 삭제 승인용 PendingDeleteOperation 불변 스냅샷 처리 (P1-9)
-    val pendingDeleteOp by vm.pendingDeleteOp.collectAsState()
+    val pendingDeleteOp by vm.pendingDeleteOp.collectAsStateWithLifecycle()
     val deleteLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
@@ -290,7 +295,7 @@ fun GalleryApp(
         intent?.getBooleanExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, false) ?: false
     }
 
-    val allItems by vm.items.collectAsState()
+    val allItems by vm.items.collectAsStateWithLifecycle()
     val externalMediaItem = remember(intent?.data, allItems) {
         val uri = intent?.data
         if (uri != null) {
@@ -311,21 +316,25 @@ fun GalleryApp(
 
     // 1. 외부 앱에서 사진/동영상 열기 요청(ACTION_VIEW) 시 뷰어 즉시 전체화면 실행
     if (isViewMode && externalMediaItem != null) {
-        ViewerScreen(
-            item = externalMediaItem,
-            initialMediaId = externalMediaItem.id,
-            onBack = onFinish,
-            vm = vm
-        )
+        Box(Modifier.fillMaxSize()) {
+            ViewerScreen(
+                item = externalMediaItem,
+                initialMediaId = externalMediaItem.id,
+                onBack = onFinish,
+                vm = vm
+            )
+            AppMessageHost(vm, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
+        }
         return
     }
 
     val navController = rememberNavController()
-    val lockGeneration by vm.hiddenLockGeneration.collectAsState()
+    val lockGeneration by vm.hiddenLockGeneration.collectAsStateWithLifecycle()
     LaunchedEffect(lockGeneration) {
         if (lockGeneration > 0) navController.popBackStack("gallery", false)
     }
 
+    Box(Modifier.fillMaxSize()) {
     NavHost(
         navController = navController,
         startDestination = "gallery",
@@ -361,11 +370,6 @@ fun GalleryApp(
             SettingsScreen(navController = navController, vm = vm)
         }
 
-        // 즐겨찾기 화면
-        composable("favorites") {
-            FavoritesScreen(navController = navController, vm = vm)
-        }
-
         // 3. 미디어 뷰어 (부드러운 스케일 및 페이드 트랜지션 애니메이션)
         composable(
             route = "viewer/{id}",
@@ -398,6 +402,8 @@ fun GalleryApp(
                 }
             )
         }
+    }
+    AppMessageHost(vm, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
     }
 }
 

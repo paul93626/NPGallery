@@ -1,6 +1,5 @@
 package com.np.gallery.ui.screens
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -27,7 +26,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
@@ -88,25 +87,27 @@ fun GalleryScreen(
     onPickItems: (List<MediaItem>) -> Unit = {},
     onCancelPicker: () -> Unit = {}
 ) {
-    val visibleItemsSnapshot by vm.visibleItems.collectAsState()
-    val visibleItemsHiddenVisible by vm.showHidden.collectAsState()
+    val visibleItemsSnapshot by vm.visibleItems.collectAsStateWithLifecycle()
+    val visibleItemsHiddenVisible by vm.showHidden.collectAsStateWithLifecycle()
     val visibleItems = if (visibleItemsHiddenVisible) visibleItemsSnapshot else visibleItemsSnapshot.filterNot { it.isHidden }
-    val selection by vm.selection.collectAsState()
-    val columns by vm.columns.collectAsState()
-    val isLoading by vm.isLoading.collectAsState()
-    val albumFilter by vm.albumFilter.collectAsState()
-    val viewMode by vm.viewMode.collectAsState()
-    val albumsSnapshot by vm.sortedAlbums.collectAsState()
-    val albumsHiddenVisible by vm.showHidden.collectAsState()
+    val favoriteItemsSnapshot by vm.favoriteItems.collectAsStateWithLifecycle()
+    val favoriteItems = if (visibleItemsHiddenVisible) favoriteItemsSnapshot else favoriteItemsSnapshot.filterNot { it.isHidden }
+    val selection by vm.selection.collectAsStateWithLifecycle()
+    val columns by vm.columns.collectAsStateWithLifecycle()
+    val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+    val albumFilter by vm.albumFilter.collectAsStateWithLifecycle()
+    val viewMode by vm.viewMode.collectAsStateWithLifecycle()
+    val albumsSnapshot by vm.sortedAlbums.collectAsStateWithLifecycle()
+    val albumsHiddenVisible by vm.showHidden.collectAsStateWithLifecycle()
     val albums = if (albumsHiddenVisible) albumsSnapshot else albumsSnapshot.filterNot { it.isHidden }
-    val mimeTypeFilter by vm.mimeTypeFilter.collectAsState()
+    val mimeTypeFilter by vm.mimeTypeFilter.collectAsStateWithLifecycle()
 
-    val selectedFolders by vm.selectedFolders.collectAsState()
-    val clipboard by vm.clipboard.collectAsState()
+    val selectedFolders by vm.selectedFolders.collectAsStateWithLifecycle()
+    val clipboard by vm.clipboard.collectAsStateWithLifecycle()
     val totalSelectedCount = selection.size + selectedFolders.size
     val inSelection = totalSelectedCount > 0
 
-    val savedBackgroundUri by vm.appBackgroundUri.collectAsState()
+    val savedBackgroundUri by vm.appearance.appBackgroundUri.collectAsStateWithLifecycle()
     val appBackgroundUri = savedBackgroundUri.takeUnless { com.np.gallery.ui.components.LocalOpaqueSurfaces.current }
     val state = remember { GalleryScreenState() }
 
@@ -234,6 +235,22 @@ fun GalleryScreen(
                                         pickerMode = pickerMode
                                     )
                                 }
+                                // 즐겨찾기 보기 모드
+                                currentFilter == null && viewMode == ViewMode.FAVORITES -> {
+                                    if (favoriteItems.isEmpty()) FavoritesEmptyState(hasBackground = appBackgroundUri != null)
+                                    else GalleryMediaGrid(
+                                        navController = navController,
+                                        vm = vm,
+                                        columns = columns,
+                                        visibleItems = favoriteItems,
+                                        selection = selection,
+                                        inSelection = inSelection,
+                                        pickerMode = pickerMode,
+                                        allowMultiple = allowMultiple,
+                                        onPickItems = onPickItems,
+                                        listScreen = com.np.gallery.ui.components.MediaListScreen.FAVORITES
+                                    )
+                                }
                                 // 미디어 없음
                                 visibleItems.isEmpty() && !isLoading && (pickerMode || mimeTypeFilter == null) -> {
                                     GalleryEmptyState(vm = vm)
@@ -250,7 +267,6 @@ fun GalleryScreen(
                                         pickerMode = pickerMode,
                                         allowMultiple = allowMultiple,
                                         onPickItems = onPickItems,
-                                        mimeTypeFilter = mimeTypeFilter,
                                         listScreen = if (currentFilter == null) com.np.gallery.ui.components.MediaListScreen.TIMELINE
                                             else com.np.gallery.ui.components.MediaListScreen.ALBUM
                                     )
@@ -290,8 +306,9 @@ fun GalleryScreen(
                         vm.setAlbumFilter(null)
                         if (!isFolders) vm.setViewMode(ViewMode.ALBUMS_GRID)
                     },
-                    com.np.gallery.ui.components.PillTab(stringResource(R.string.gallery_favorites), Icons.Filled.Favorite, false) {
-                        navController.navigate("favorites")
+                    com.np.gallery.ui.components.PillTab(stringResource(R.string.gallery_favorites), Icons.Filled.Favorite, viewMode == ViewMode.FAVORITES) {
+                        vm.setAlbumFilter(null)
+                        vm.setViewMode(ViewMode.FAVORITES)
                     }
                 ),
                 modifier = Modifier
@@ -316,8 +333,8 @@ internal fun rememberGalleryTargetDir(
     visibleItems: List<MediaItem>,
     viewMode: ViewMode
 ): java.io.File {
-    val currentExplorerPath by vm.currentExplorerPath.collectAsState()
-    val selectedTreeFolder by vm.selectedTreeFolder.collectAsState()
+    val currentExplorerPath by vm.currentExplorerPath.collectAsStateWithLifecycle()
+    val selectedTreeFolder by vm.selectedTreeFolder.collectAsStateWithLifecycle()
     return remember(currentExplorerPath, selectedTreeFolder, albumFilter, visibleItems, viewMode) {
         when {
             viewMode == ViewMode.EXPLORER && !currentExplorerPath.isNullOrBlank() -> {
@@ -348,9 +365,9 @@ private fun GalleryBackHandler(
     onCancelPicker: () -> Unit
 ) {
     val context = LocalContext.current
-    val currentExplorerPath by vm.currentExplorerPath.collectAsState()
-    val selectedTreeFolder by vm.selectedTreeFolder.collectAsState()
-    val explorerViewType by vm.explorerViewType.collectAsState()
+    val currentExplorerPath by vm.currentExplorerPath.collectAsStateWithLifecycle()
+    val selectedTreeFolder by vm.selectedTreeFolder.collectAsStateWithLifecycle()
+    val explorerViewType by vm.explorerViewType.collectAsStateWithLifecycle()
     val clipboardCancelledMsg = stringResource(R.string.gallery_toast_clipboard_cancelled)
     val pressBackAgainMsg = stringResource(R.string.gallery_toast_press_back_again)
 
@@ -362,6 +379,7 @@ private fun GalleryBackHandler(
                 vm.setQuery("")
             }
             albumFilter != null -> vm.setAlbumFilter(null)
+            viewMode == ViewMode.FAVORITES -> vm.leaveFavorites()
             viewMode == ViewMode.EXPLORER && selectedTreeFolder != null -> {
                 vm.selectTreeFolder(null)
             }
@@ -370,7 +388,7 @@ private fun GalleryBackHandler(
             }
             clipboard != null -> {
                 vm.cancelClipboard()
-                Toast.makeText(context, clipboardCancelledMsg, Toast.LENGTH_SHORT).show()
+                vm.showMessage(clipboardCancelledMsg)
             }
             pickerMode -> {
                 onCancelPicker()
@@ -381,7 +399,7 @@ private fun GalleryBackHandler(
                     (context as? android.app.Activity)?.finish()
                 } else {
                     state.backPressedTime = now
-                    Toast.makeText(context, pressBackAgainMsg, Toast.LENGTH_SHORT).show()
+                    vm.showMessage(pressBackAgainMsg)
                 }
             }
         }
@@ -392,10 +410,10 @@ private fun GalleryBackHandler(
 @Composable
 private fun GalleryAppBackground(vm: GalleryViewModel, appBackgroundUri: String?) {
     val context = LocalContext.current
-    val appBackgroundAlpha by vm.appBackgroundAlpha.collectAsState()
-    val appBackgroundScale by vm.appBackgroundScale.collectAsState()
-    val appBackgroundOffsetX by vm.appBackgroundOffsetX.collectAsState()
-    val appBackgroundOffsetY by vm.appBackgroundOffsetY.collectAsState()
+    val appBackgroundAlpha by vm.appearance.appBackgroundAlpha.collectAsStateWithLifecycle()
+    val appBackgroundScale by vm.appearance.appBackgroundScale.collectAsStateWithLifecycle()
+    val appBackgroundOffsetX by vm.appearance.appBackgroundOffsetX.collectAsStateWithLifecycle()
+    val appBackgroundOffsetY by vm.appearance.appBackgroundOffsetY.collectAsStateWithLifecycle()
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val screenWidthPx = constraints.maxWidth.toFloat()

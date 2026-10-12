@@ -169,4 +169,5 @@ object MediaListScreen {
     const val TIMELINE = "timeline"
     const val ALBUM = "album"
     const val EXPLORER = "explorer"
+    const val FAVORITES = "favorites"
 }

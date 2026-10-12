@@ -21,18 +21,21 @@
     <string name="gallery_cd_exit_folder">Exit folder</string>
 
     <!-- Default top bar -->
-    <string name="gallery_media_count">%1$d items</string>
+    <plurals name="gallery_media_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="gallery_cd_back_to_all">Back to all photos</string>
     <string name="gallery_cd_toggle_group_by_date">Toggle group by date</string>
     <string name="gallery_cd_view_mode">Choose view mode (Folders/All photos/Folder tree/Explorer)</string>
-    <string name="gallery_view_menu_folders">📁 Folders %1$s</string>
-    <string name="gallery_view_menu_all_photos">🖼️ All photos %1$s</string>
-    <string name="gallery_view_menu_tree">🌲 Folder tree %1$s</string>
-    <string name="gallery_view_menu_explorer">🗂️ Explorer %1$s</string>
+    <string name="gallery_view_menu_folders">📁 Folders</string>
+    <string name="gallery_view_menu_all_photos">🖼️ All photos</string>
+    <string name="gallery_view_menu_tree">🌲 Folder tree</string>
+    <string name="gallery_view_menu_explorer">🗂️ Explorer</string>
     <string name="gallery_cd_next_column_count">Switch to next column count</string>
     <string name="gallery_cd_choose_column_count">Choose column count</string>
     <string name="gallery_cd_change_columns">Change columns (current: %1$d)</string>
-    <string name="gallery_column_menu_item">%1$d columns %2$s</string>
+    <string name="gallery_column_menu_item">%1$d columns</string>
     <string name="gallery_cd_more">More options</string>
     <string name="gallery_menu_new_album">New album</string>
     <string name="gallery_menu_trash_count">Trash (%1$d)</string>
@@ -101,7 +104,10 @@
 
     <!-- Timeline / empty state -->
     <string name="gallery_no_media_to_show">No media to show</string>
-    <string name="gallery_photo_count">%1$d items</string>
+    <plurals name="gallery_photo_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
 
     <!-- Folder explorer -->
     <string name="gallery_internal_storage_root">Internal storage (/storage/emulated/0)</string>
@@ -134,17 +140,29 @@
     <!-- Folder grid/list -->
     <string name="gallery_cd_hidden_folder">Hidden folder</string>
     <string name="gallery_hidden_badge">Hidden</string>
-    <string name="gallery_item_count_long">%1$d items</string>
+    <plurals name="gallery_item_count_long">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
 
     <!-- Albums screen -->
     <string name="gallery_cd_switch_to_list">Switch to list view</string>
     <string name="gallery_cd_switch_to_grid">Switch to grid view</string>
     <string name="gallery_no_albums_to_show">No albums to show</string>
-    <string name="gallery_count_short">%1$d items</string>
-    <string name="gallery_media_count_short">%1$d items</string>
+    <plurals name="gallery_count_short">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <plurals name="gallery_media_count_short">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
 
     <!-- Favorites screen -->
-    <string name="gallery_item_count">%1$d items</string>
+    <plurals name="gallery_item_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="gallery_cd_back">Back</string>
     <string name="gallery_favorites_empty">No favorite photos or videos</string>
     <string name="gallery_favorites_empty_hint">Tap the heart icon in the viewer to add favorites</string>

@@ -1,7 +1,6 @@
 package com.np.gallery.ui.screens
 
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -95,7 +94,7 @@ internal fun GallerySelectionTopBar(
             // 이동 (클립보드에 담고 자유 탐색 모드로 진입)
             IconButton(onClick = {
                 if (vm.startMoveSelection()) {
-                    Toast.makeText(context, moveHintMsg, Toast.LENGTH_SHORT).show()
+                    vm.showMessage(moveHintMsg)
                 }
             }) {
                 Icon(Icons.Filled.DriveFileMove, contentDescription = stringResource(R.string.gallery_move))
@@ -103,7 +102,7 @@ internal fun GallerySelectionTopBar(
             // 복사 (클립보드에 담고 자유 탐색 모드로 진입)
             IconButton(onClick = {
                 if (vm.startCopySelection()) {
-                    Toast.makeText(context, copyHintMsg, Toast.LENGTH_SHORT).show()
+                    vm.showMessage(copyHintMsg)
                 }
             }) {
                 Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.gallery_copy))
@@ -126,7 +125,7 @@ internal fun GallerySelectionTopBar(
                         }
                         context.startActivity(Intent.createChooser(send, shareChooserTitle))
                     } catch (e: Exception) {
-                        Toast.makeText(context, context.getString(R.string.viewer_share_failed, e.message), Toast.LENGTH_SHORT).show()
+                        vm.showMessage(context.getString(R.string.viewer_share_failed, e.message))
                     }
                 }
             }) {
@@ -156,7 +155,7 @@ internal fun GallerySelectionTopBar(
                 if (media != null) {
                     vm.setCustomFolderCover(dir?.absolutePath ?: media.bucketName, media.uri.toString())
                     vm.clearSelection()
-                    Toast.makeText(context, context.getString(R.string.gallery_toast_cover_set, dir?.name ?: media.bucketName), Toast.LENGTH_SHORT).show()
+                    vm.showMessage(context.getString(R.string.gallery_toast_cover_set, dir?.name ?: media.bucketName))
                 }
             }
             Box {
@@ -196,7 +195,7 @@ internal fun GallerySelectionTopBar(
                                     state.folderToRename = resolved
                                     state.showRenameFolderDialog = true
                                 } else {
-                                    Toast.makeText(context, folderNotFoundMsg, Toast.LENGTH_SHORT).show()
+                                    vm.showMessage(folderNotFoundMsg)
                                 }
                             }
                         )
@@ -208,7 +207,7 @@ internal fun GallerySelectionTopBar(
                                     showMoreMenu = false
                                     vm.setCustomFolderCover(singleFolderPath, null)
                                     vm.clearSelection()
-                                    Toast.makeText(context, coverResetMsg, Toast.LENGTH_SHORT).show()
+                                    vm.showMessage(coverResetMsg)
                                 }
                             )
                         }
@@ -310,7 +309,6 @@ internal fun GalleryClipboardTopBar(
     visibleItems: List<MediaItem>,
     viewMode: ViewMode
 ) {
-    val context = LocalContext.current
     val currentTargetDir = rememberGalleryTargetDir(vm, albumFilter, visibleItems, viewMode)
     val isMove = clip.op == com.np.gallery.ui.ClipboardOp.MOVE
     val destDisplayName = if (currentTargetDir == vm.getStorageRoot()) stringResource(R.string.gallery_internal_storage) else currentTargetDir.name
@@ -337,7 +335,7 @@ internal fun GalleryClipboardTopBar(
         navigationIcon = {
             IconButton(onClick = {
                 vm.cancelClipboard()
-                Toast.makeText(context, cancelledMsg, Toast.LENGTH_SHORT).show()
+                vm.showMessage(cancelledMsg)
             }) {
                 Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cancel))
             }
@@ -351,21 +349,13 @@ internal fun GalleryClipboardTopBar(
             Button(
                 onClick = {
                     if (currentTargetDir == vm.getStorageRoot()) {
-                        Toast.makeText(
-                            context,
-                            rootNotAllowedMsg,
-                            Toast.LENGTH_LONG
-                        ).show()
+                        vm.showMessage(rootNotAllowedMsg)
                         return@Button
                     }
                     vm.executePasteToCurrent(currentTargetDir) { count ->
                         // 성공은 OperationFeedbackHost의 "N개 이동됨 · 되돌리기" 스낵바가 알려 주므로 실패만 토스트
                         if (count <= 0) {
-                            Toast.makeText(
-                                context,
-                                pasteFailedMsg,
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            vm.showMessage(pasteFailedMsg)
                         }
                     }
                 },

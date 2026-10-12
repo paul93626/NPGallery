@@ -21,18 +21,20 @@
     <string name="gallery_cd_exit_folder">폴더 나가기</string>
 
     <!-- 기본 상단 바 -->
-    <string name="gallery_media_count">%1$d개의 미디어</string>
+    <plurals name="gallery_media_count">
+        <item quantity="other">%1$d개의 미디어</item>
+    </plurals>
     <string name="gallery_cd_back_to_all">전체 갤러리로 이동</string>
     <string name="gallery_cd_toggle_group_by_date">날짜별 그룹화 토글</string>
     <string name="gallery_cd_view_mode">보기 모드 선택 (폴더/모든사진/폴더Tree/탐색기)</string>
-    <string name="gallery_view_menu_folders">📁 폴더 %1$s</string>
-    <string name="gallery_view_menu_all_photos">🖼️ 모든 사진 %1$s</string>
-    <string name="gallery_view_menu_tree">🌲 폴더 Tree %1$s</string>
-    <string name="gallery_view_menu_explorer">🗂️ 탐색기 %1$s</string>
+    <string name="gallery_view_menu_folders">📁 폴더</string>
+    <string name="gallery_view_menu_all_photos">🖼️ 모든 사진</string>
+    <string name="gallery_view_menu_tree">🌲 폴더 Tree</string>
+    <string name="gallery_view_menu_explorer">🗂️ 탐색기</string>
     <string name="gallery_cd_next_column_count">다음 열 수로 전환</string>
     <string name="gallery_cd_choose_column_count">열 수 선택</string>
     <string name="gallery_cd_change_columns">열 수 변경 (현재 %1$d열)</string>
-    <string name="gallery_column_menu_item">%1$d열 %2$s</string>
+    <string name="gallery_column_menu_item">%1$d열</string>
     <string name="gallery_cd_more">더보기</string>
     <string name="gallery_menu_new_album">새 앨범 만들기</string>
     <string name="gallery_menu_trash_count">휴지통 (%1$d)</string>
@@ -101,7 +103,9 @@
 
     <!-- 타임라인 / 빈 화면 -->
     <string name="gallery_no_media_to_show">표시할 미디어가 없습니다</string>
-    <string name="gallery_photo_count">%1$d장</string>
+    <plurals name="gallery_photo_count">
+        <item quantity="other">%1$d장</item>
+    </plurals>
 
     <!-- 폴더 탐색기 -->
     <string name="gallery_internal_storage_root">내부 저장소 (/storage/emulated/0)</string>
@@ -134,17 +138,25 @@
     <!-- 폴더 그리드/목록 -->
     <string name="gallery_cd_hidden_folder">숨김 폴더</string>
     <string name="gallery_hidden_badge">숨김</string>
-    <string name="gallery_item_count_long">%1$d개의 항목</string>
+    <plurals name="gallery_item_count_long">
+        <item quantity="other">%1$d개의 항목</item>
+    </plurals>
 
     <!-- 앨범 화면 -->
     <string name="gallery_cd_switch_to_list">리스트 보기로 전환</string>
     <string name="gallery_cd_switch_to_grid">그리드 보기로 전환</string>
     <string name="gallery_no_albums_to_show">표시할 앨범이 없습니다</string>
-    <string name="gallery_count_short">%1$d개</string>
-    <string name="gallery_media_count_short">%1$d개 미디어</string>
+    <plurals name="gallery_count_short">
+        <item quantity="other">%1$d개</item>
+    </plurals>
+    <plurals name="gallery_media_count_short">
+        <item quantity="other">%1$d개 미디어</item>
+    </plurals>
 
     <!-- 즐겨찾기 화면 -->
-    <string name="gallery_item_count">%1$d개 항목</string>
+    <plurals name="gallery_item_count">
+        <item quantity="other">%1$d개 항목</item>
+    </plurals>
     <string name="gallery_cd_back">뒤로가기</string>
     <string name="gallery_favorites_empty">즐겨찾기한 사진 또는 동영상이 없습니다</string>
     <string name="gallery_favorites_empty_hint">뷰어에서 하트 아이콘을 눌러 즐겨찾기에 추가해보세요</string>

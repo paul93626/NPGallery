@@ -1,6 +1,5 @@
 package com.np.gallery.ui.screens
 
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,7 +25,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.np.gallery.R
 import com.np.gallery.ui.GalleryViewModel
 
@@ -47,8 +46,8 @@ internal fun SecuritySection(
     onShowChangePasswordDialog: () -> Unit,
     onShowRemovePasswordDialog: () -> Unit
 ) {
-    val hasHiddenPassword by vm.hasHiddenPassword.collectAsState()
-    val hiddenVisible by vm.showHidden.collectAsState()
+    val hasHiddenPassword by vm.hasHiddenPassword.collectAsStateWithLifecycle()
+    val hiddenVisible by vm.showHidden.collectAsStateWithLifecycle()
     Text(stringResource(R.string.hidden_boundary_hint), style = MaterialTheme.typography.bodySmall)
     if (hasHiddenPassword) {
         Text(stringResource(if (hiddenVisible) R.string.hidden_session_open else R.string.hidden_session_closed),
@@ -129,9 +128,9 @@ internal fun TrashSection(
     onShowEmptyTrashConfirmDialog: () -> Unit
 ) {
     val context = LocalContext.current
-    val trashEnabled by vm.trashEnabled.collectAsState()
-    val trashRetentionDays by vm.trashRetentionDays.collectAsState()
-    val trashItems by vm.trashItems.collectAsState()
+    val trashEnabled by vm.trashEnabled.collectAsStateWithLifecycle()
+    val trashRetentionDays by vm.trashRetentionDays.collectAsStateWithLifecycle()
+    val trashItems by vm.trashItems.collectAsStateWithLifecycle()
 
     Row(
         modifier = Modifier

@@ -1,6 +1,5 @@
 package com.np.gallery.ui.screens
 
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,16 +25,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.np.gallery.R
 import com.np.gallery.ui.GalleryViewModel
 import java.util.Locale
@@ -45,7 +43,6 @@ import java.util.Locale
  */
 @Composable
 internal fun FoldersSection(vm: GalleryViewModel) {
-    val context = LocalContext.current
     val rescanMessage = stringResource(R.string.settings_folders_rescan_toast)
     Row(
         modifier = Modifier
@@ -53,7 +50,7 @@ internal fun FoldersSection(vm: GalleryViewModel) {
             .clip(RoundedCornerShape(8.dp))
             .clickable {
                 vm.load()
-                Toast.makeText(context, rescanMessage, Toast.LENGTH_SHORT).show()
+                vm.showMessage(rescanMessage)
             }
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -98,7 +95,7 @@ internal fun FoldersSection(vm: GalleryViewModel) {
  */
 @Composable
 internal fun DisplaySection(vm: GalleryViewModel) {
-    val groupByDate by vm.groupByDate.collectAsState()
+    val groupByDate by vm.groupByDate.collectAsStateWithLifecycle()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -141,7 +138,7 @@ internal fun DisplaySection(vm: GalleryViewModel) {
  */
 @Composable
 internal fun SlideshowSection(vm: GalleryViewModel) {
-    val slideshowInterval by vm.slideshowIntervalSeconds.collectAsState()
+    val slideshowInterval by vm.slideshowIntervalSeconds.collectAsStateWithLifecycle()
     Text(
         text = stringResource(R.string.settings_slideshow_interval_title),
         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
@@ -187,7 +184,6 @@ internal fun CacheSection(
     cacheSizeBytes: Long,
     onCacheCleared: (Long) -> Unit
 ) {
-    val context = LocalContext.current
     val cacheClearedMessage = stringResource(R.string.settings_cache_cleared_toast)
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -217,7 +213,7 @@ internal fun CacheSection(
             onClick = {
                 vm.clearDiskCache {
                     onCacheCleared(vm.getDiskCacheSize())
-                    Toast.makeText(context, cacheClearedMessage, Toast.LENGTH_SHORT).show()
+                    vm.showMessage(cacheClearedMessage)
                 }
             }
         ) {

@@ -3,22 +3,27 @@ package com.np.gallery.ui.screens
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -28,13 +33,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.np.gallery.R
 import com.np.gallery.model.MediaItem
 import com.np.gallery.ui.GalleryViewModel
+import com.np.gallery.ui.components.FastScroller
 import com.np.gallery.ui.components.MediaThumbnailCell
 import com.np.gallery.ui.components.GridListToggle
 import com.np.gallery.ui.components.MediaListRow
@@ -54,10 +62,11 @@ internal fun GalleryMediaGrid(
     pickerMode: Boolean,
     allowMultiple: Boolean,
     onPickItems: (List<MediaItem>) -> Unit,
-    mimeTypeFilter: String?,
     listScreen: String = MediaListScreen.TIMELINE
 ) {
-    val groupByDate by vm.groupByDate.collectAsState()
+    val vmGroupByDate by vm.groupByDate.collectAsStateWithLifecycle()
+    // 즐겨찾기는 전체 라이브러리 기준 timelineItems를 쓰지 않으므로 날짜 그룹핑 끔
+    val groupByDate = vmGroupByDate && listScreen != MediaListScreen.FAVORITES
     val hasBackground = rememberHasAppBackground(vm)
     var accumulatedZoom by remember { mutableFloatStateOf(1f) }
 
@@ -81,8 +90,8 @@ internal fun GalleryMediaGrid(
             }
     ) {
         // 타임라인을 실제로 볼 때만 구독 → 탐색기 모드 시작 시 날짜 그룹핑 계산을 하지 않음
-        val timelineSnapshot by vm.timelineItems.collectAsState()
-        val timelineHiddenVisible by vm.showHidden.collectAsState()
+        val timelineSnapshot by vm.timelineItems.collectAsStateWithLifecycle()
+        val timelineHiddenVisible by vm.showHidden.collectAsStateWithLifecycle()
         val timelineItems = if (timelineHiddenVisible) timelineSnapshot else
             timelineSnapshot.mapValues { (_, group) -> group.filterNot { it.isHidden } }.filterValues { it.isNotEmpty() }
         // 드래그 선택 범위는 화면에 보이는 미디어 순서 기준 (날짜 헤더 제외)
@@ -92,7 +101,7 @@ internal fun GalleryMediaGrid(
         }
         val gridState = rememberLazyGridState()
         val dragSelectState = rememberDragSelectState(gridState)
-        val listModeScreens by vm.listModeScreens.collectAsState()
+        val listModeScreens by vm.listModeScreens.collectAsStateWithLifecycle()
         val isList = listScreen in listModeScreens
         // 목록 보기면 미디어 한 칸이 한 줄 전체를 차지한다 (그리드·드래그 선택·날짜 헤더 구조는 그대로)
         fun itemSpan(maxLineSpan: Int) = GridItemSpan(if (isList) maxLineSpan else 1)
@@ -144,18 +153,10 @@ internal fun GalleryMediaGrid(
                     enabled = !pickerMode || allowMultiple
                 )
         ) {
-            // 전체 / 사진 / 동영상 필터 칩 (피커 모드는 요청 MIME을 그대로 유지) + 그리드/목록 전환
+            // 그리드/목록 전환 (오른쪽 정렬)
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!pickerMode) {
-                        com.np.gallery.ui.components.MediaTypeChips(
-                            selected = mimeTypeFilter,
-                            onSelect = { vm.setMimeTypeFilter(it) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    } else {
-                        Box(Modifier.weight(1f))
-                    }
+                    Box(Modifier.weight(1f))
                     GridListToggle(
                         isList = isList,
                         onToggle = { vm.setListMode(listScreen, !isList) },
@@ -186,14 +187,31 @@ internal fun GalleryMediaGrid(
                 }
             }
         }
+        // 드래그 스크롤바: 말풍선 날짜는 화면 맨 위 미디어 기준 (그룹핑 여부와 무관하게 timelineItems 사용)
+        val labelById = remember(timelineItems) {
+            HashMap<Long, String>().apply {
+                timelineItems.forEach { (date, group) -> group.forEach { put(it.id, date) } }
+            }
+        }
+        FastScroller(
+            gridState = gridState,
+            label = {
+                val key = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key is Long }?.key as? Long
+                key?.let { labelById[it] }
+            },
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .padding(top = 8.dp, bottom = 96.dp)
+        )
     }
 }
 
 // 미디어 없음 안내 (검색어는 여기서만 구독)
 @Composable
 internal fun GalleryEmptyState(vm: GalleryViewModel) {
-    val query by vm.query.collectAsState()
-    val searchFilter by vm.searchFilter.collectAsState()
+    val query by vm.query.collectAsStateWithLifecycle()
+    val searchFilter by vm.searchFilter.collectAsStateWithLifecycle()
     val hasBackground = rememberHasAppBackground(vm)
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -205,6 +223,39 @@ internal fun GalleryEmptyState(vm: GalleryViewModel) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.readableOverBackground(hasBackground)
         )
+    }
+}
+
+// 즐겨찾기 없음 안내
+@Composable
+internal fun FavoritesEmptyState(hasBackground: Boolean) {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.readableOverBackground(hasBackground)
+        ) {
+            Icon(
+                Icons.Filled.FavoriteBorder,
+                contentDescription = null,
+                modifier = Modifier.size(64.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+            )
+            Text(
+                stringResource(R.string.gallery_favorites_empty),
+                modifier = Modifier.padding(top = 12.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                stringResource(R.string.gallery_favorites_empty_hint),
+                modifier = Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+            )
+        }
     }
 }
 
@@ -231,7 +282,7 @@ private fun TimelineHeader(dateLabel: String, count: Int, hasBackground: Boolean
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = stringResource(R.string.gallery_photo_count, count),
+                text = pluralStringResource(R.plurals.gallery_photo_count, count, count),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

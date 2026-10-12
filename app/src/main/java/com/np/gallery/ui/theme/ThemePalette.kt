@@ -20,6 +20,16 @@ enum class ThemePalette(
     val previewSecondary: Color,
     val previewBackground: Color
 ) {
+    // 0. 시스템 색상 (Android 12+ Material You 동적 색상, 미만 버전은 포레스트 세이지로 대체)
+    SYSTEM_DYNAMIC(
+        id = "system_dynamic",
+        titleRes = R.string.settings_palette_system_dynamic_title,
+        subtitleRes = R.string.settings_palette_system_dynamic_subtitle,
+        previewPrimary = Color(0xFF6750A4),
+        previewSecondary = Color(0xFF625B71),
+        previewBackground = Color(0xFFFFFBFE)
+    ),
+
     // 1. 클래식 화이트 (애플 / 미니멀 라이트)
     CLASSIC_WHITE(
         id = "classic_white",
@@ -128,7 +138,7 @@ enum class ThemePalette(
             CLASSIC_WHITE -> classicWhiteLightScheme
             MIDNIGHT_DARK -> midnightDarkScheme
             AMOLED_BLACK -> amoledBlackScheme
-            FOREST_SAGE -> {
+            SYSTEM_DYNAMIC, FOREST_SAGE -> {
                 if (isDark) {
                     if (isAmoled) toAmoled(forestDarkScheme) else forestDarkScheme
                 } else {
@@ -188,7 +198,7 @@ enum class ThemePalette(
 }
 
 // AMOLED 퓨어 블랙 변환 헬퍼 (배경 및 서피스를 완전 칠흑 #000000으로 교체)
-private fun toAmoled(base: ColorScheme): ColorScheme {
+internal fun toAmoled(base: ColorScheme): ColorScheme {
     return base.copy(
         background = Color.Black,
         surface = Color.Black,

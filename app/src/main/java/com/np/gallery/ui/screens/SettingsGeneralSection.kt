@@ -1,6 +1,6 @@
 package com.np.gallery.ui.screens
 
-import android.widget.Toast
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -36,17 +36,16 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.np.gallery.R
 import com.np.gallery.ui.GalleryViewModel
@@ -61,24 +60,23 @@ internal fun GeneralSection(
     vm: GalleryViewModel,
     onShowDiyPaletteDialog: () -> Unit
 ) {
-    val context = LocalContext.current
-    val themePalette by vm.themePalette.collectAsState()
-    val appBackgroundUri by vm.appBackgroundUri.collectAsState()
-    val appBackgroundAlpha by vm.appBackgroundAlpha.collectAsState()
-    val folderCardAlpha by vm.folderCardAlpha.collectAsState()
-    val customPalettes by vm.customPalettes.collectAsState()
-    val activeCustomPalette by vm.activeCustomPalette.collectAsState()
+    val themePalette by vm.appearance.themePalette.collectAsStateWithLifecycle()
+    val appBackgroundUri by vm.appearance.appBackgroundUri.collectAsStateWithLifecycle()
+    val appBackgroundAlpha by vm.appearance.appBackgroundAlpha.collectAsStateWithLifecycle()
+    val folderCardAlpha by vm.appearance.folderCardAlpha.collectAsStateWithLifecycle()
+    val customPalettes by vm.appearance.customPalettes.collectAsStateWithLifecycle()
+    val activeCustomPalette by vm.appearance.activeCustomPalette.collectAsStateWithLifecycle()
     val backgroundResetMessage = stringResource(R.string.settings_general_background_reset_toast)
 
-    val reduceMotion by vm.reduceMotion.collectAsState()
-    val opaque by vm.opaqueSurfaces.collectAsState()
+    val reduceMotion by vm.appearance.reduceMotion.collectAsStateWithLifecycle()
+    val opaque by vm.appearance.opaqueSurfaces.collectAsStateWithLifecycle()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.reduce_motion), modifier = Modifier.weight(1f))
-        androidx.compose.material3.Switch(checked = reduceMotion, onCheckedChange = vm::setReduceMotion)
+        androidx.compose.material3.Switch(checked = reduceMotion, onCheckedChange = vm.appearance::setReduceMotion)
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.opaque_surfaces), modifier = Modifier.weight(1f))
-        androidx.compose.material3.Switch(checked = opaque, onCheckedChange = vm::setOpaqueSurfaces)
+        androidx.compose.material3.Switch(checked = opaque, onCheckedChange = vm.appearance::setOpaqueSurfaces)
     }
     Text(stringResource(R.string.accessibility_visual_hint), style = MaterialTheme.typography.bodySmall)
     HorizontalDivider(Modifier.padding(vertical = 12.dp))
@@ -102,7 +100,7 @@ internal fun GeneralSection(
         modifier = Modifier.fillMaxWidth()
     ) {
         // 10종 프리셋 칩
-        items(ThemePalette.values().toList()) { palette ->
+        items(ThemePalette.values().filter { it != ThemePalette.SYSTEM_DYNAMIC || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }) { palette ->
             val isSelected = !isCustomActive && palette == themePalette
             PaletteChip(
                 previewPrimary = palette.previewPrimary,
@@ -110,7 +108,7 @@ internal fun GeneralSection(
                 previewBackground = palette.previewBackground,
                 label = stringResource(palette.titleRes),
                 isSelected = isSelected,
-                onClick = { vm.setThemePalette(palette) }
+                onClick = { vm.appearance.setThemePalette(palette) }
             )
         }
         // 커스텀 DIY 팔레트 칩들
@@ -122,8 +120,8 @@ internal fun GeneralSection(
                 previewBackground = custom.previewBackground,
                 label = custom.title,
                 isSelected = isSelected,
-                onClick = { vm.setCustomPalette(custom) },
-                onLongClick = { vm.deleteCustomPalette(custom.id) }
+                onClick = { vm.appearance.setCustomPalette(custom) },
+                onLongClick = { vm.appearance.deleteCustomPalette(custom.id) }
             )
         }
         // "+ DIY" 추가 칩
@@ -264,7 +262,7 @@ internal fun GeneralSection(
                 )
                 Slider(
                     value = appBackgroundAlpha,
-                    onValueChange = { vm.setAppBackgroundAlpha(it) },
+                    onValueChange = { vm.appearance.setAppBackgroundAlpha(it) },
                     valueRange = 0.05f..0.70f,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -273,8 +271,8 @@ internal fun GeneralSection(
 
         OutlinedButton(
             onClick = {
-                vm.clearAppBackground()
-                Toast.makeText(context, backgroundResetMessage, Toast.LENGTH_SHORT).show()
+                vm.appearance.clearAppBackground()
+                vm.showMessage(backgroundResetMessage)
             },
             colors = ButtonDefaults.outlinedButtonColors(
                 contentColor = MaterialTheme.colorScheme.error
@@ -351,7 +349,7 @@ internal fun GeneralSection(
             value = currentTransparency.toFloat(),
             onValueChange = { transVal ->
                 val alpha = (1.0f - (transVal / 100f)).coerceIn(0.2f, 1.0f)
-                vm.setFolderCardAlpha(alpha)
+                vm.appearance.setFolderCardAlpha(alpha)
             },
             valueRange = 0f..80f,
             modifier = Modifier.weight(1f)

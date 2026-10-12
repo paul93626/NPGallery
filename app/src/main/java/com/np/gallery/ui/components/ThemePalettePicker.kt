@@ -1,5 +1,6 @@
 package com.np.gallery.ui.components
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -186,7 +187,7 @@ fun ThemePaletteGrid(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
     ) {
-        items(ThemePalette.values(), key = { it.id }) { palette ->
+        items(ThemePalette.values().filter { it != ThemePalette.SYSTEM_DYNAMIC || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }, key = { it.id }) { palette ->
             ThemePaletteCard(
                 palette = palette,
                 isSelected = palette == selectedPalette,

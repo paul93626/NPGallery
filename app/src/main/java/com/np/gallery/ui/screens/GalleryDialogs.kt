@@ -1,6 +1,5 @@
 package com.np.gallery.ui.screens
 
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +13,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.np.gallery.R
 import com.np.gallery.model.FolderSortOrder
 import com.np.gallery.model.MediaItem
@@ -111,16 +110,14 @@ internal fun GalleryDialogs(
                 state.showCreateFolderDialog = false
                 vm.createNewAlbum(createdDir, moveSelected) { success ->
                     if (success) {
-                        Toast.makeText(
-                            context,
+                        vm.showMessage(
                             if (moveSelected && inSelection)
                                 context.getString(R.string.gallery_toast_folder_created_moved, createdDir.name)
                             else
-                                context.getString(R.string.gallery_toast_folder_created, createdDir.name),
-                            Toast.LENGTH_SHORT
-                        ).show()
+                                context.getString(R.string.gallery_toast_folder_created, createdDir.name)
+                        )
                     } else {
-                        Toast.makeText(context, context.getString(R.string.gallery_toast_folder_create_failed), Toast.LENGTH_SHORT).show()
+                        vm.showMessage(context.getString(R.string.gallery_toast_folder_create_failed))
                     }
                 }
             }
@@ -143,9 +140,9 @@ internal fun GalleryDialogs(
                 state.folderToRename = null
                 vm.renameFolder(oldPath, newName) { success, msg ->
                     if (success) {
-                        Toast.makeText(context, context.getString(R.string.gallery_toast_folder_renamed, oldName, newName), Toast.LENGTH_SHORT).show()
+                        vm.showMessage(context.getString(R.string.gallery_toast_folder_renamed, oldName, newName))
                     } else {
-                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        vm.showMessage(msg)
                     }
                 }
             }
@@ -160,7 +157,7 @@ internal fun GalleryDialogs(
                 vm.setHiddenPassword(hash)
                 vm.setShowHidden(true)
                 state.showCreatePasswordDialog = false
-                Toast.makeText(context, context.getString(R.string.gallery_toast_password_set), Toast.LENGTH_SHORT).show()
+                vm.showMessage(context.getString(R.string.gallery_toast_password_set))
             }
         )
     }
@@ -174,7 +171,7 @@ internal fun GalleryDialogs(
             onSuccess = {
                 vm.setShowHidden(true)
                 state.showVerifyPasswordDialog = false
-                Toast.makeText(context, context.getString(R.string.gallery_toast_verified), Toast.LENGTH_SHORT).show()
+                vm.showMessage(context.getString(R.string.gallery_toast_verified))
             }
         )
     }
@@ -196,8 +193,8 @@ internal fun GalleryDialogs(
 // QP 스타일 정렬 다이얼로그 (정렬 기준 값은 여기서만 구독)
 @Composable
 private fun GallerySortDialog(vm: GalleryViewModel, state: GalleryScreenState, isFolderView: Boolean) {
-    val sortOrder by vm.sortOrder.collectAsState()
-    val folderSortOrder by vm.folderSortOrder.collectAsState()
+    val sortOrder by vm.sortOrder.collectAsStateWithLifecycle()
+    val folderSortOrder by vm.folderSortOrder.collectAsStateWithLifecycle()
     AlertDialog(
         onDismissRequest = { state.showSortDialog = false },
         title = {
@@ -270,9 +267,8 @@ private fun GallerySortDialog(vm: GalleryViewModel, state: GalleryScreenState, i
 // 선택 항목 일괄 삭제 확인 다이얼로그 (휴지통 설정 값은 여기서만 구독)
 @Composable
 private fun GalleryBulkDeleteDialog(vm: GalleryViewModel, state: GalleryScreenState, totalSelectedCount: Int) {
-    val context = LocalContext.current
-    val trashEnabled by vm.trashEnabled.collectAsState()
-    val trashRetentionDays by vm.trashRetentionDays.collectAsState()
+    val trashEnabled by vm.trashEnabled.collectAsStateWithLifecycle()
+    val trashRetentionDays by vm.trashRetentionDays.collectAsStateWithLifecycle()
     val deletedPermanentlyMsg = stringResource(R.string.gallery_toast_deleted_permanently)
     AlertDialog(
         onDismissRequest = { state.showBulkDeleteConfirmDialog = false },
@@ -298,7 +294,7 @@ private fun GalleryBulkDeleteDialog(vm: GalleryViewModel, state: GalleryScreenSt
                     vm.requestDeleteSelected()
                     // 휴지통 이동은 OperationFeedbackHost의 "N개 휴지통으로 이동 · 되돌리기" 스낵바가 알린다
                     if (!trashEnabled) {
-                        Toast.makeText(context, deletedPermanentlyMsg, Toast.LENGTH_SHORT).show()
+                        vm.showMessage(deletedPermanentlyMsg)
                     }
                 }
             ) {
