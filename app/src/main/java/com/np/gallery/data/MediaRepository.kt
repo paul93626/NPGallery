@@ -17,7 +17,10 @@ import com.np.gallery.model.MediaConstants
 import com.np.gallery.model.MediaDetails
 import com.np.gallery.model.MediaItem
 import com.np.gallery.model.SortOrder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 // MediaStore 미디어(이미지/비디오) 조회/삭제 및 메타데이터, 즐겨찾기 담당
@@ -114,41 +117,45 @@ class MediaRepository(context: Context) {
      * (최초 로딩 블로킹을 방지하기 위해 동기 pending scan은 분리됨)
      */
     suspend fun queryMedia(sort: SortOrder = SortOrder.NEWEST, showHidden: Boolean = false): List<MediaItem> = withContext(Dispatchers.IO) {
+        ensureActive()
+        clearFolderHiddenCache()
         val combined = queryAllMediaItems()
+        val hiddenByDirectory = HashMap<String, Boolean>()
+        val mappedCombined = ArrayList<MediaItem>(combined.size)
+        for (item in combined) {
+            ensureActive()
+            val dirPath = getDirectoryPath(item)
+            val directoryHidden = hiddenByDirectory.getOrPut(dirPath) {
+                isFolderHidden(dirPath) || dirPath.split('/').any { it.startsWith(".") }
+            }
+            val hidden = item.isHidden || directoryHidden || item.displayName.startsWith(".")
+            if (showHidden || !hidden) {
+                mappedCombined.add(if (hidden == item.isHidden) item else item.copy(isHidden = hidden))
+            }
+        }
 
         val finalItems = if (showHidden) {
             val hiddenFolders = findHiddenFoldersOnDevice()
             val hiddenItems = scanHiddenFolders(hiddenFolders)
-            val mappedCombined = combined.map { item ->
-                val dirPath = getDirectoryPath(item)
-                if (item.isHidden || isFolderHidden(dirPath) || item.displayName.startsWith(".") || dirPath.split("/").any { it.startsWith(".") }) {
-                    item.copy(isHidden = true)
-                } else {
-                    item
-                }
-            }
             val existingPaths = HashSet<String>(mappedCombined.size)
             for (m in mappedCombined) {
+                ensureActive()
                 if (m.fullPath.isNotBlank()) existingPaths.add(m.fullPath)
             }
             val resultList = ArrayList<MediaItem>(mappedCombined.size + hiddenItems.size)
             resultList.addAll(mappedCombined)
             for (h in hiddenItems) {
-                if (h.fullPath.isBlank() || h.fullPath !in existingPaths) {
+                ensureActive()
+                if (h.fullPath.isBlank() || existingPaths.add(h.fullPath)) {
                     resultList.add(h)
                 }
             }
             resultList
         } else {
-            combined.filter { item ->
-                val dirPath = getDirectoryPath(item)
-                !item.isHidden && 
-                    !item.displayName.startsWith(".") && 
-                    !dirPath.split("/").any { it.startsWith(".") } && 
-                    !isFolderHidden(dirPath)
-            }
+            mappedCombined
         }
 
+        ensureActive()
         when (sort) {
             SortOrder.NEWEST -> finalItems.sortedByDescending { it.dateTaken }
             SortOrder.OLDEST -> finalItems.sortedBy { it.dateTaken }
@@ -170,7 +177,7 @@ class MediaRepository(context: Context) {
      * Android 10+는 Files 컬렉션을 media_type 필터로 한 번만 조회하고,
      * 그 이전은 DURATION·ORIENTATION·DATE_TAKEN이 MediaColumns에 없어 Images/Video를 따로 조회한다.
      */
-    private fun queryAllMediaItems(): List<MediaItem> {
+    internal suspend fun queryAllMediaItems(): List<MediaItem> {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             return queryMediaCollection(
                 MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
@@ -187,12 +194,14 @@ class MediaRepository(context: Context) {
     }
 
     /** [fixedIsVideo]가 null이면 행마다 MEDIA_TYPE으로 사진/동영상을 판별한다(Files 컬렉션). */
-    private fun queryMediaCollection(
+    private suspend fun queryMediaCollection(
         collection: Uri,
         selection: String?,
         selectionArgs: Array<String>?,
         fixedIsVideo: Boolean?
     ): List<MediaItem> {
+        val context = currentCoroutineContext()
+        context.ensureActive()
         val isQ = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
         // Images/Video/Files 모두 같은 컬럼 이름("datetaken", "duration", "orientation" …)을 쓴다
         val projection = buildList {
@@ -238,7 +247,9 @@ class MediaRepository(context: Context) {
             fun long(i: Int): Long? = if (i != -1 && !c.isNull(i)) c.getLong(i) else null
             fun int(i: Int): Int? = if (i != -1 && !c.isNull(i)) c.getInt(i) else null
 
-            while (c.moveToNext()) {
+            while (true) {
+                context.ensureActive()
+                if (!c.moveToNext()) break
                 val id = c.getLong(idCol)
                 val isVideo = fixedIsVideo ?: (int(typeCol) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
                 val base = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
@@ -287,21 +298,11 @@ class MediaRepository(context: Context) {
                     ?: sample?.let { getDirectoryPath(it).substringAfterLast('/').ifBlank { null } }
                     ?: "기타"
                 val fPath = if (sample != null) getDirectoryPath(sample) else ""
-                val isHidden = list.all { it.isHidden } || isFolderHidden(fPath) || list.any { it.isHidden && isFolderHidden(getDirectoryPath(it)) }
+                val isHidden = list.all { it.isHidden } || isFolderHidden(fPath)
+                val countedMedia = if (isHidden) list else list.filter { !it.isHidden }
                 
                 // 커버 썸네일: 일반 앨범은 절대 숨김 미디어를 대표 커버로 사용하지 않음
-                val coverMedia = if (isHidden) {
-                    list.maxByOrNull { it.dateTaken }
-                } else {
-                    list.filter { !it.isHidden && !isFolderHidden(getDirectoryPath(it)) }
-                        .maxByOrNull { it.dateTaken }
-                }
-
-                val countedMedia = if (isHidden) {
-                    list
-                } else {
-                    list.filter { !it.isHidden && !isFolderHidden(getDirectoryPath(it)) }
-                }
+                val coverMedia = countedMedia.maxByOrNull { it.dateTaken }
                 val count = countedMedia.size
                 val videoCount = countedMedia.count { it.isVideo }
 
@@ -723,7 +724,9 @@ class MediaRepository(context: Context) {
     /**
      * 기기 내 실제 파일시스템에서 숨김 폴더(.nomedia 포함 또는 .으로 시작)를 자동 탐색합니다.
      */
-    private fun findHiddenFoldersOnDevice(): Set<String> {
+    private suspend fun findHiddenFoldersOnDevice(): Set<String> {
+        val context = currentCoroutineContext()
+        context.ensureActive()
         val hiddenDirs = LinkedHashSet<String>()
         // 1. 앱 내부에서 명시적으로 숨긴 폴더들
         hiddenDirs.addAll(getHiddenFolders())
@@ -741,12 +744,14 @@ class MediaRepository(context: Context) {
         ).filterNotNull()
 
         for (std in standardDirs) {
+            context.ensureActive()
             if (std.exists() && std.isDirectory) {
                 candidateDirs.add(std)
             }
         }
 
         root.listFiles()?.filter { 
+            context.ensureActive()
             it.isDirectory && 
                 !it.name.equals("Android", ignoreCase = true) &&
                 !it.name.equals(".np_gallery_trash", ignoreCase = true)
@@ -758,20 +763,25 @@ class MediaRepository(context: Context) {
 
         // 각 후보 디렉토리를 최대 4단계까지 walk하여 .nomedia 파일이 있거나 이름이 .으로 시작하는 디렉토리 수집
         for (baseDir in candidateDirs) {
+            context.ensureActive()
             try {
                 baseDir.walkTopDown()
                     .maxDepth(4)
                     .onEnter { d ->
+                        context.ensureActive()
                         !d.name.equals("Android", ignoreCase = true) &&
                         !d.name.equals(".np_gallery_trash", ignoreCase = true)
                     }
                     .forEach { file ->
+                        context.ensureActive()
                         if (file.isDirectory) {
                             if (file.name.startsWith(".") || File(file, ".nomedia").exists()) {
                                 hiddenDirs.add(file.absolutePath)
                             }
                         }
                     }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 // Ignore IO / permission errors
             }
@@ -780,19 +790,43 @@ class MediaRepository(context: Context) {
         return hiddenDirs
     }
 
-    private fun scanHiddenFolders(folders: Set<String>): List<MediaItem> {
+    internal suspend fun scanHiddenFolders(folders: Set<String>): List<MediaItem> {
+        val context = currentCoroutineContext()
         val results = mutableListOf<MediaItem>()
+        val visitedDirectories = HashMap<String, Int>()
+        val visitedFiles = HashSet<String>()
         val supportedImageExt = MediaConstants.SUPPORTED_IMAGE_EXTENSIONS
         val supportedVideoExt = MediaConstants.SUPPORTED_VIDEO_EXTENSIONS
 
-        for (dirPath in folders) {
-            val dir = java.io.File(dirPath)
+        // Deeper roots first: each nested root keeps its own five-level discovery budget.
+        val roots = folders.map { path ->
+            context.ensureActive()
+            val dir = File(path)
+            runCatching { dir.canonicalFile }.getOrDefault(dir.absoluteFile)
+        }.distinctBy { it.path }.sortedByDescending { it.path.count { c -> c == File.separatorChar } }
+        for (dir in roots) {
+            context.ensureActive()
             if (!dir.exists() || !dir.isDirectory) continue
-            dir.walkTopDown().maxDepth(5).filter { it.isFile }.forEach { file ->
+            dir.walkTopDown().maxDepth(5).onEnter { folder ->
+                context.ensureActive()
+                val path = runCatching { folder.canonicalPath }.getOrDefault(folder.absolutePath)
+                val depth = if (folder == dir) 0 else folder.relativeTo(dir).path.count { it == File.separatorChar } + 1
+                val remaining = 5 - depth
+                if ((visitedDirectories[path] ?: -1) >= remaining) {
+                    false
+                } else {
+                    visitedDirectories[path] = remaining
+                    true
+                }
+            }.forEach { file ->
+                context.ensureActive()
                 val ext = file.extension.lowercase()
                 val isImg = ext in supportedImageExt
                 val isVid = ext in supportedVideoExt
                 if (isImg || isVid) {
+                    if (!file.isFile) return@forEach
+                    val path = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
+                    if (!visitedFiles.add(path)) return@forEach
                     val uri = Uri.fromFile(file)
                     val bucket = if (file.parentFile != null && file.parentFile!!.absolutePath != dir.absolutePath) {
                         dir.name.ifBlank { file.parentFile!!.name }
@@ -839,10 +873,12 @@ class MediaRepository(context: Context) {
 
     fun isFolderHidden(folderPath: String): Boolean {
         if (folderPath.isBlank()) return false
+        folderHiddenCache[folderPath]?.let { return it }
         val canonical = runCatching { File(folderPath).canonicalPath }.getOrDefault(folderPath)
-        if (canonical != folderPath && isFolderHidden(canonical)) return true
-        val cached = folderHiddenCache[folderPath]
-        if (cached != null) return cached
+        if (canonical != folderPath && isFolderHidden(canonical)) {
+            folderHiddenCache[folderPath] = true
+            return true
+        }
 
         // 만약 파일 경로가 전달된 경우에만 부모 폴더 경로를 추출하여 검사
         val normalizedPath = run {

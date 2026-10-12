@@ -33,7 +33,7 @@ internal class PhysicalFolderBrowser(
         val dirsWithMedia = HashSet<String>(256)
         for (item in items) {
             val fp = item.fullPath
-            val slash = fp.lastIndexOf('/')
+            val slash = fp.lastIndexOf(File.separatorChar)
             if (slash <= 0) continue
             val dirPath = fp.substring(0, slash)
             mediaByDir.getOrPut(dirPath) { mutableListOf() }.add(item)
@@ -41,7 +41,7 @@ internal class PhysicalFolderBrowser(
             var p = dirPath
             while (p.length >= rootPath.length && p.startsWith(rootPath)) {
                 if (!dirsWithMedia.add(p)) break // 이미 등록된 조상이면 그 위도 등록돼 있음
-                val nextSlash = p.lastIndexOf('/')
+                val nextSlash = p.lastIndexOf(File.separatorChar)
                 if (nextSlash <= 0) break
                 p = p.substring(0, nextSlash)
             }

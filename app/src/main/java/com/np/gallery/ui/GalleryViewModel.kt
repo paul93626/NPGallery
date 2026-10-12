@@ -87,7 +87,11 @@ data class OperationSnackbar(
 )
 
 // 갤러리 화면 상태/액션 담당
-class GalleryViewModel(application: Application) : AndroidViewModel(application) {
+class GalleryViewModel @JvmOverloads constructor(
+    application: Application,
+    private val repository: MediaRepository = MediaRepository(application.applicationContext),
+    private val loadDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO
+) : AndroidViewModel(application) {
 
     // 사용자에게 보이는 문구. 단위 테스트의 mock Application은 getString이 null을 돌려주므로 ""로 대체한다.
     // (getString은 @NonNull 선언이라, 결과를 String?으로 받아야 null 대비 분기가 실제로 남는다)
@@ -107,7 +111,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 prefs.edit().remove(KEY_HIDDEN_PASSWORD).apply()
             }
         }
-    private val repository = MediaRepository(application.applicationContext)
     private val trashManager = com.np.gallery.data.TrashManager(application.applicationContext)
 
     val trashEnabled = MutableStateFlow(trashManager.isTrashEnabled())
@@ -466,7 +469,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         loadTrash()
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(loadDispatcher) {
             // 첫 로드가 끝난 뒤에 재스캔: 시작 시 IO 경쟁과 진행 중인 첫 load() 취소·재시작을 피함
             _isLoading.first { !it }
             try {
@@ -511,30 +514,81 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private var loadJob: kotlinx.coroutines.Job? = null
     private val loadGeneration = AtomicLong(0L)
 
+    private data class MediaSnapshot(
+        val items: List<MediaItem>,
+        val albums: List<Album>,
+        val tree: List<com.np.gallery.model.FolderNode>,
+        val sort: SortOrder,
+        val createdAt: Long = System.nanoTime()
+    )
+
+    private var publicSnapshot: MediaSnapshot? = null
+    private var hiddenSnapshot: MediaSnapshot? = null
+
+    private fun invalidateMediaSnapshots() = synchronized(hiddenAccessLock) {
+        publicSnapshot = null
+        hiddenSnapshot = null
+    }
+
+    private fun publishSnapshot(snapshot: MediaSnapshot) {
+        itemsSortOrder = snapshot.sort
+        _items.value = snapshot.items
+        _albums.value = snapshot.albums
+        _folderTree.value = snapshot.tree
+    }
+
     // 전체 다시 읽기 (세대 번호 기반 동시성 제어로 stale 결과 및 조기 로딩 종료 방지)
-    fun load() {
+    fun load(reuseCached: Boolean = false) = synchronized(hiddenAccessLock) loadRequest@{
         val currentGen = loadGeneration.incrementAndGet()
         val privacyGeneration = hiddenLockGeneration.value
         val currentShowHidden = showHidden.value
         loadJob?.cancel()
+        val cached = if (reuseCached) {
+            // .nomedia 파일 변경은 MediaStore 알림이 없으므로 숨김 목록은 짧게만 재사용한다.
+            if (currentShowHidden) hiddenSnapshot?.takeIf {
+                System.nanoTime() - it.createdAt < 30_000_000_000L
+            } else publicSnapshot
+        } else {
+            invalidateMediaSnapshots()
+            null
+        }
+        if (cached != null && (currentShowHidden || !hasHiddenPassword.value)) {
+            publishSnapshot(cached)
+            _isLoading.value = false
+            return@loadRequest
+        }
         _isLoading.value = true
-        loadJob = viewModelScope.launch(Dispatchers.IO) {
+        loadJob = viewModelScope.launch(loadDispatcher) {
             try {
-                val currentSort = sortOrder.value
-                val result = repository.queryImages(currentSort, currentShowHidden)
+                val currentSort = cached?.sort ?: sortOrder.value
+                val result = if (cached != null) {
+                    // PIN 잠금 뒤에는 외부 .nomedia 변경까지 확인한 일반 항목만 다시 게시한다.
+                    repository.clearFolderHiddenCache()
+                    val hiddenDirs = HashMap<String, Boolean>()
+                    cached.items.filter { item ->
+                        ensureActive()
+                        val dir = repository.getDirectoryPath(item)
+                        !item.isHidden && !item.displayName.startsWith(".") &&
+                            !hiddenDirs.getOrPut(dir) { repository.isFolderHidden(dir) }
+                    }
+                } else repository.queryImages(currentSort, currentShowHidden)
 
                 // 최신 세대 요청이고 현재 코루틴이 여전히 유효한 경우에만 상태 업데이트
                 if (currentGen == loadGeneration.get() && isActive) {
                     val albums = repository.albumsOf(result, currentShowHidden)
                     val tree = repository.buildFolderTree(result)
+                    val snapshot = MediaSnapshot(result, albums, tree, currentSort)
+                    val visibleSnapshot = if (currentShowHidden) {
+                        val visible = result.filterNot { it.isHidden }
+                        MediaSnapshot(visible, repository.albumsOf(visible), repository.buildFolderTree(visible), currentSort)
+                    } else snapshot
                     synchronized(hiddenAccessLock) {
                         if (com.np.gallery.data.PublicationGuard.permits(currentGen, loadGeneration.get(),
                                 privacyGeneration, hiddenLockGeneration.value, currentShowHidden, showHidden.value, isActive)) {
                             favoritesStore.migrateLegacyIds(result)
-                            itemsSortOrder = currentSort
-                            _items.value = result
-                            _albums.value = albums
-                            _folderTree.value = tree
+                            publicSnapshot = visibleSnapshot
+                            hiddenSnapshot = if (currentShowHidden) snapshot else null
+                            publishSnapshot(snapshot)
                         }
                     }
                 }
@@ -544,8 +598,10 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 // 기타 예외 처리
             } finally {
                 // 최신 세대 요청인 경우에만 로딩 상태를 false로 전환
-                if (currentGen == loadGeneration.get()) {
-                    _isLoading.value = false
+                synchronized(hiddenAccessLock) {
+                    if (currentGen == loadGeneration.get()) {
+                        _isLoading.value = false
+                    }
                 }
             }
         }
@@ -806,8 +862,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         setShowHidden(next)
     }
 
-    fun setShowHidden(show: Boolean) {
-        if (!show && hasHiddenPassword.value && showHidden.value) { lockHidden(); return }
+    fun setShowHidden(show: Boolean) = synchronized(hiddenAccessLock) {
+        if (!show && hasHiddenPassword.value && showHidden.value) { lockHidden(); return@synchronized }
         // .nomedia 폴더는 MediaStore에 없어 파일 시스템을 직접 훑어야 하므로 모든 파일 접근이 필요
         if (show) requireAllFilesAccess(str(R.string.core_feature_hidden_and_files))
         showHidden.value = show
@@ -819,7 +875,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         // A PIN unlock is process-only, never a persisted visibility preference.
         if (hasHiddenPassword.value) prefs.edit().remove(KEY_SHOW_HIDDEN).apply()
         else prefs.edit().putBoolean(KEY_SHOW_HIDDEN, show).apply()
-        load()
+        load(reuseCached = true)
         loadTrash()
     }
 
@@ -843,13 +899,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         selectedTreeFolder.value = null
         explorerDisplayed.value = null
         treeExpandedPaths.value = emptySet()
+        hiddenSnapshot = null
         _items.value = emptyList()
         _trashItems.value = emptyList()
         _albums.value = emptyList()
         _folderTree.value = emptyList()
         hiddenLockGeneration.value += 1
         refreshCurrentExplorer()
-        load()
+        load(reuseCached = true)
     }
 
     fun getHiddenPasswordHash(): String? {
@@ -1221,6 +1278,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         if (_isDeleteInProgress.value || _pendingDeleteOp.value != null) return
         val targetItems = getSelectedMediaItems()
         clearUndo()
+        invalidateMediaSnapshots()
 
         // 1. Optimistic UI: 화면에서 0ms 즉시 제거 & 선택 해제
         if (ids.isNotEmpty()) {
@@ -1620,6 +1678,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
         if (_isDeleteInProgress.value || _pendingDeleteOp.value != null) return
         clearUndo()
+        invalidateMediaSnapshots()
 
         // 1. Optimistic UI: 화면에서 0ms 즉시 제거
         val path = item.fullPath

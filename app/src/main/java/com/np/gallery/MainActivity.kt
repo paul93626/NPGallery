@@ -135,9 +135,9 @@ fun GalleryApp(
         ActivityResultContracts.StartActivityForResult()
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (android.os.Environment.isExternalStorageManager()) {
+            if (android.os.Environment.isExternalStorageManager() && !hadAllFilesPermission) {
                 hadAllFilesPermission = true
-                vm.load()
+                if (hasPermission) vm.load()
                 vm.refreshCurrentExplorer()
             }
         }
@@ -200,7 +200,8 @@ fun GalleryApp(
                 }
 
                 if ((permChanged && currentPerm) || (allFilesChanged && currentAllFiles)) {
-                    vm.load()
+                    // 미디어 권한 변경은 LaunchedEffect가 처리. 설정 결과 콜백과도 중복하지 않는다.
+                    if (!permChanged && hasPermission && allFilesChanged && currentAllFiles) vm.load()
                     vm.refreshCurrentExplorer()
                 }
             }
