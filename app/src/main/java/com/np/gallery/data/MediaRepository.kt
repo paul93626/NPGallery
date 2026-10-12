@@ -35,7 +35,7 @@ class MediaRepository(context: Context) {
 
     // 분리된 협력 객체: MediaStore 스캔/정리, 실제 파일시스템 폴더 탐색, 파일 작업(이동/복사/이름 변경/숨김)
     private val mediaStore = MediaStoreSync(appContext) { mediaScanner }
-    private val physicalFolders = PhysicalFolderBrowser(::getStorageRoot, ::isFolderHidden, ::getCustomFolderCover)
+    private val physicalFolders = PhysicalFolderBrowser(::getStorageRoot, ::isFolderHidden, ::getCustomFolderCover, ::getCreatedFolders)
     private val fileOps = MediaFileOperations(this, appContext, mediaStore)
 
     fun getPendingScanPaths(): Set<String> {
@@ -320,6 +320,13 @@ class MediaRepository(context: Context) {
                 )
             }
             .filter { it.count > 0 && it.coverUri != null }
+            .let { list ->
+                // 앱에서 만든 빈 폴더도 미디어가 들어오기 전부터 앨범으로 보여준다
+                val known = list.mapTo(HashSet()) { it.folderPath }
+                list + getCreatedFolders().filter { it !in known }.map {
+                    Album(name = File(it).name, coverUri = null, count = 0, folderPath = it, isHidden = isFolderHidden(it))
+                }
+            }
             .sortedBy { it.name.lowercase() }
 
         return if (showHidden) baseList else baseList.filter { !it.isHidden }
@@ -982,6 +989,20 @@ class MediaRepository(context: Context) {
         p?.edit()?.putStringSet(KEY_HIDDEN, paths)?.apply()
     }
 
+    /** 앱에서 만든 폴더 중 아직 존재하는 것. 지워진 폴더는 여기서 정리한다. */
+    fun getCreatedFolders(): Set<String> {
+        val p = try { appContext.getSharedPreferences(PREFS_HIDDEN, Context.MODE_PRIVATE) } catch (_: Exception) { null }
+        val saved = p?.getStringSet(KEY_CREATED, emptySet()) ?: return emptySet()
+        val alive = saved.filterTo(HashSet()) { File(it).isDirectory }
+        if (alive.size != saved.size) p.edit().putStringSet(KEY_CREATED, alive).apply()
+        return alive
+    }
+
+    fun addCreatedFolder(path: String) {
+        val p = try { appContext.getSharedPreferences(PREFS_HIDDEN, Context.MODE_PRIVATE) } catch (_: Exception) { null }
+        p?.edit()?.putStringSet(KEY_CREATED, getCreatedFolders() + File(path).absolutePath)?.apply()
+    }
+
     // =============================================================================================
     // 폴더별 커스텀 대표 썸네일(커버) 관리
     // =============================================================================================
@@ -1045,6 +1066,7 @@ class MediaRepository(context: Context) {
     companion object {
         internal const val PREFS_HIDDEN = "np_gallery_hidden_folders"
         internal const val KEY_HIDDEN = "hidden_paths"
+        private const val KEY_CREATED = "created_paths"
         internal const val PREFS_CUSTOM_COVERS = "np_gallery_folder_covers"
         private const val PREFS_PENDING_SCANS = "np_gallery_pending_scans"
         private const val KEY_PENDING_SCAN_PATHS = "pending_scan_paths"

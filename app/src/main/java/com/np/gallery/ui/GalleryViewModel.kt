@@ -1528,8 +1528,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             _isLoading.value = true
             try {
-                if (!targetDir.exists()) {
-                    targetDir.mkdirs()
+                withContext(Dispatchers.IO) {
+                    if (!targetDir.isDirectory && !targetDir.mkdirs()) throw java.io.IOException("mkdirs failed: $targetDir")
+                    repository.addCreatedFolder(targetDir.absolutePath)
                 }
                 if (moveSelected && _selection.value.isNotEmpty()) {
                     val selectedMedia = getSelectedMediaItems()
@@ -1551,6 +1552,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 load()
+                refreshCurrentExplorer()
                 onDone(true)
             } catch (e: Exception) {
                 e.printStackTrace()

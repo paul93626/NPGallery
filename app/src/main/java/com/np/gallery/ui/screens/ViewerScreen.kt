@@ -164,7 +164,10 @@ fun ViewerScreen(
     var prepareFailed by remember(initialMediaId) { mutableStateOf(false) }
     var prepareError by remember(initialMediaId) { mutableIntStateOf(R.string.viewer_prepare_failed) }
     var showPreparing by remember(initialMediaId) { mutableStateOf(false) }
-    LaunchedEffect(initialMediaId, prepareAttempt) {
+    val allItems by vm.items.collectAsState()
+    // 외부 앱에서 열면 목록 로드 전에 준비가 먼저 돌아 빈 목록이 나온다 → 로드 후 한 번 더 준비
+    val externalListReady = item != null && allItems.isNotEmpty()
+    LaunchedEffect(initialMediaId, prepareAttempt, externalListReady) {
         prepareFailed = false
         preparedItems = null
         try { preparedItems = vm.prepareViewer(initialMediaId) } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) {
@@ -179,7 +182,6 @@ fun ViewerScreen(
 
     val currentViewerItems by vm.currentViewerItems.collectAsState()
     val favorites by vm.favorites.collectAsState()
-    val allItems by vm.items.collectAsState()
     val hiddenVisible by vm.showHidden.collectAsState()
     val protectedMode by vm.hasHiddenPassword.collectAsState()
     val initialItem = item ?: preparedItems?.firstOrNull { it.id == initialMediaId }
@@ -208,8 +210,10 @@ fun ViewerScreen(
             // 외부 앱에서 연 파일이 갤러리 목록에 없으면 그 한 장만
             item != null && (allItems.isEmpty() || !allItems.any { it.id == item.id || it.uri == item.uri }) -> listOf(item)
             preparedItems == null -> null
-            // 삭제 등으로 갱신된 목록(currentViewerItems)을 우선
-            else -> currentViewerItems ?: preparedItems
+            // 삭제 등으로 갱신된 목록(currentViewerItems)을 우선. 외부에서 연 파일은 목록에서 빠지지 않게 한다
+            else -> (currentViewerItems ?: preparedItems.orEmpty()).let { list ->
+                if (item != null && list.none { it.id == item.id || it.uri == item.uri }) listOf(item) else list
+            }
         }
     }
 

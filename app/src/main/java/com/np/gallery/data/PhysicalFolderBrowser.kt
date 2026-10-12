@@ -12,7 +12,8 @@ import java.io.File
 internal class PhysicalFolderBrowser(
     private val storageRoot: () -> File,
     private val isFolderHidden: (String) -> Boolean,
-    private val customFolderCover: (String) -> String?
+    private val customFolderCover: (String) -> String?,
+    private val createdFolders: () -> Set<String> = { emptySet() }
 ) {
 
     // 디렉토리 -> 미디어 목록 / 미디어를 품은 모든 조상 디렉토리 인덱스.
@@ -84,13 +85,14 @@ internal class PhysicalFolderBrowser(
         val mediaByDir = index.mediaByDir
         val dirsWithMedia = index.dirsWithMedia
 
-        // 2. 디렉토리 필터링: 미디어가 내부에 존재하거나 직접 사진/동영상을 포함하는 폴더만 유지
+        // 2. 디렉토리 필터링: 미디어가 내부에 존재하거나 직접 사진/동영상을 포함하는 폴더(+앱에서 만든 빈 폴더)만 유지
+        val created = createdFolders()
         val subDirs = files.filter { file ->
             !file.name.equals("Android", ignoreCase = true) &&
                 !file.name.equals(".np_gallery_trash", ignoreCase = true) &&
                 file.isDirectory &&
                 (showHidden || !isFolderHidden(file.absolutePath)) &&
-                (file.absolutePath in dirsWithMedia || hasMediaShallow(file))
+                (file.absolutePath in dirsWithMedia || file.absolutePath in created || hasMediaShallow(file))
         }.sortedBy { it.name.lowercase() }
 
         val parentRelative = if (parentDir.absolutePath == rootPath) {
@@ -112,7 +114,7 @@ internal class PhysicalFolderBrowser(
                     !f.name.equals(".np_gallery_trash", ignoreCase = true) &&
                     f.isDirectory &&
                     (showHidden || !isFolderHidden(f.absolutePath)) &&
-                    (f.absolutePath in dirsWithMedia || hasMediaShallow(f))
+                    (f.absolutePath in dirsWithMedia || f.absolutePath in created || hasMediaShallow(f))
             }
             val hasChildDirs = childFiles?.isNotEmpty() == true
             val childCount = childFiles?.size ?: 0
