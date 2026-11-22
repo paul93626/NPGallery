@@ -3,6 +3,7 @@ package com.np.gallery.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -124,11 +125,22 @@ fun FastScroller(
                         shape = RoundedCornerShape(8.dp),
                         tonalElevation = 3.dp
                     ) {
-                        Text(
-                            text,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelMedium
-                        )
+                        // 날짜가 바뀔 때만 위로 굴러가며 교체 (같은 날짜 안에서는 움직이지 않음)
+                        androidx.compose.animation.AnimatedContent(
+                            targetState = text,
+                            transitionSpec = {
+                                if (reduced) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                                else (androidx.compose.animation.slideInVertically(tween(120)) { it / 2 } + androidx.compose.animation.fadeIn(tween(120)))
+                                    .togetherWith(androidx.compose.animation.slideOutVertically(tween(120)) { -it / 2 } + androidx.compose.animation.fadeOut(tween(90)))
+                            },
+                            label = "scrollerDate"
+                        ) { shown ->
+                            Text(
+                                shown,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
                 }
             }

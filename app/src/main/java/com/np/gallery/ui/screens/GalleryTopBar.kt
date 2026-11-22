@@ -531,8 +531,8 @@ internal fun ColumnScope.GallerySearchBar(vm: GalleryViewModel, state: GallerySc
     }
     AnimatedVisibility(
         visible = state.showSearchBar,
-        enter = expandVertically(),
-        exit = shrinkVertically()
+        enter = expandVertically() + androidx.compose.animation.fadeIn(),
+        exit = shrinkVertically() + androidx.compose.animation.fadeOut()
     ) {
         Column {
             OutlinedTextField(

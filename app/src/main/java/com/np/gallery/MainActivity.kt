@@ -374,8 +374,11 @@ fun GalleryApp(
         composable(
             route = "viewer/{id}",
             arguments = listOf(navArgument("id") { type = NavType.LongType }),
+            // 열 때 0.92→1로 커지며 300ms, 닫을 때 0.96으로 줄며 200ms 가속
             enterTransition = {
-                if (reducedMotion) androidx.compose.animation.EnterTransition.None else fadeIn(animationSpec = tween(180))
+                if (reducedMotion) androidx.compose.animation.EnterTransition.None
+                else fadeIn(tween(300, easing = com.np.gallery.ui.theme.EmphasizedDecel)) +
+                    scaleIn(tween(300, easing = com.np.gallery.ui.theme.EmphasizedDecel), initialScale = 0.92f)
             },
             exitTransition = {
                 if (reducedMotion) androidx.compose.animation.ExitTransition.None else fadeOut(animationSpec = tween(120))
@@ -384,7 +387,9 @@ fun GalleryApp(
                 if (reducedMotion) androidx.compose.animation.EnterTransition.None else fadeIn(animationSpec = tween(180))
             },
             popExitTransition = {
-                if (reducedMotion) androidx.compose.animation.ExitTransition.None else fadeOut(animationSpec = tween(120))
+                if (reducedMotion) androidx.compose.animation.ExitTransition.None
+                else fadeOut(tween(200, easing = androidx.compose.animation.core.EaseIn)) +
+                    scaleOut(tween(200, easing = androidx.compose.animation.core.EaseIn), targetScale = 0.96f)
             }
         ) { entry ->
             val id = entry.arguments?.getLong("id") ?: -1L

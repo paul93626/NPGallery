@@ -289,6 +289,17 @@ fun ViewerScreen(
     }
     var currentScale by remember { mutableFloatStateOf(1f) }
     val animatedRotation = remember { androidx.compose.animation.core.Animatable(0f) }
+    val viewerReducedMotion = com.np.gallery.ui.components.LocalReducedMotion.current
+    // 회전: 넘침 없이 320ms에 안착
+    val rotationSpec = androidx.compose.animation.core.tween<Float>(
+        if (viewerReducedMotion) 0 else 320, easing = com.np.gallery.ui.theme.EaseOutSettle
+    )
+    // 위·아래 막대: 12dp만 움직이며 페이드, 숨길 때가 더 빠름
+    val barShift = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.roundToPx() }
+    val barInSpec = androidx.compose.animation.core.tween<Float>(220, easing = androidx.compose.animation.core.EaseOutQuint)
+    val barInSlide = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(220, easing = androidx.compose.animation.core.EaseOutQuint)
+    val barOutSpec = androidx.compose.animation.core.tween<Float>(150, easing = androidx.compose.animation.core.EaseIn)
+    val barOutSlide = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(150, easing = androidx.compose.animation.core.EaseIn)
 
     // 화면 맞춤 상태 (사진 및 동영상)
     var imageFitMode by remember { mutableStateOf(ImageFitMode.FIT) }
@@ -436,10 +447,7 @@ fun ViewerScreen(
                                 val target = kotlin.math.round(current / 90f) * 90f
                                 animatedRotation.animateTo(
                                     targetValue = target,
-                                    animationSpec = androidx.compose.animation.core.spring(
-                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
-                                        stiffness = androidx.compose.animation.core.Spring.StiffnessLow
-                                    )
+                                    animationSpec = rotationSpec
                                 )
                             }
                         }
@@ -493,8 +501,10 @@ fun ViewerScreen(
         // 상단 탑바 (몰입 모드 토글)
         AnimatedVisibility(
             visible = isBarsVisible,
-            enter = fadeIn() + slideInVertically { -it },
-            exit = fadeOut() + slideOutVertically { -it },
+            enter = if (viewerReducedMotion) androidx.compose.animation.EnterTransition.None
+                else fadeIn(barInSpec) + slideInVertically(barInSlide) { -barShift },
+            exit = if (viewerReducedMotion) androidx.compose.animation.ExitTransition.None
+                else fadeOut(barOutSpec) + slideOutVertically(barOutSlide) { -barShift },
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
             TopAppBar(
@@ -733,8 +743,10 @@ fun ViewerScreen(
         // 하단 액션바 (몰입 모드 토글)
         AnimatedVisibility(
             visible = isBarsVisible,
-            enter = fadeIn() + slideInVertically { it },
-            exit = fadeOut() + slideOutVertically { it },
+            enter = if (viewerReducedMotion) androidx.compose.animation.EnterTransition.None
+                else fadeIn(barInSpec) + slideInVertically(barInSlide) { barShift },
+            exit = if (viewerReducedMotion) androidx.compose.animation.ExitTransition.None
+                else fadeOut(barOutSpec) + slideOutVertically(barOutSlide) { barShift },
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             Box(
@@ -767,13 +779,10 @@ fun ViewerScreen(
                     // 2. 90도 회전
                     IconButton(onClick = {
                         coroutineScope.launch {
-                            val target = animatedRotation.value + 90f
+                            val target = animatedRotation.targetValue + 90f  // 회전 중 다시 눌러도 90° 단위로 멈춤
                             animatedRotation.animateTo(
                                 targetValue = target,
-                                animationSpec = androidx.compose.animation.core.spring(
-                                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
-                                    stiffness = androidx.compose.animation.core.Spring.StiffnessLow
-                                )
+                                animationSpec = rotationSpec
                             )
                         }
                     }) {
@@ -866,8 +875,12 @@ fun ViewerScreen(
         // 화면 맞춤 모드 변경 시 중앙 HUD 알림 배지
         AnimatedVisibility(
             visible = hudText != null,
-            enter = fadeIn() + scaleIn(initialScale = 0.85f),
-            exit = fadeOut() + scaleOut(targetScale = 0.85f),
+            enter = if (viewerReducedMotion) androidx.compose.animation.EnterTransition.None
+                else fadeIn(androidx.compose.animation.core.tween(180, easing = androidx.compose.animation.core.EaseOutQuint)) +
+                    scaleIn(androidx.compose.animation.core.tween(180, easing = androidx.compose.animation.core.EaseOutQuint), initialScale = 0.85f),
+            exit = if (viewerReducedMotion) androidx.compose.animation.ExitTransition.None
+                else fadeOut(androidx.compose.animation.core.tween(120, easing = androidx.compose.animation.core.EaseIn)) +
+                    scaleOut(androidx.compose.animation.core.tween(120, easing = androidx.compose.animation.core.EaseIn), targetScale = 0.85f),
             modifier = Modifier.align(Alignment.Center)
         ) {
             Surface(
@@ -1026,9 +1039,12 @@ private fun ZoomableImageView(
     }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    val zoomScope = rememberCoroutineScope()
+    var zoomJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     // 페이지 전환 또는 화면 맞춤 모드 변경 시 상태 초기화
     LaunchedEffect(isCurrentPage, fitMode) {
+        zoomJob?.cancel()
         scale = 1f
         offset = Offset.Zero
         onScaleChange(1f)
@@ -1043,15 +1059,27 @@ private fun ZoomableImageView(
             .pointerInput(isCurrentPage, fitMode) {
                 detectTapGestures(
                     onTap = { onTap() },
-                    onDoubleTap = {
-                        if (scale > 1.05f) {
-                            scale = 1f
-                            offset = Offset.Zero
-                        } else {
-                            scale = 2.5f
-                            offset = Offset.Zero
+                    onDoubleTap = { tap ->
+                        // 탭한 지점을 기준으로 280ms 감속하며 확대/복귀
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val s0 = scale
+                        val o0 = offset
+                        val zoomIn = s0 <= 1.05f
+                        val s1 = if (zoomIn) 2.5f else 1f
+                        val o1 = if (zoomIn) (center - tap) * (s1 - 1f) else Offset.Zero
+                        zoomJob?.cancel()
+                        if (reducedMotion) {
+                            scale = s1; offset = o1; onScaleChange(s1)
+                        } else zoomJob = zoomScope.launch {
+                            androidx.compose.animation.core.animate(
+                                0f, 1f,
+                                animationSpec = androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.EaseOutQuint)
+                            ) { t, _ ->
+                                scale = s0 + (s1 - s0) * t
+                                offset = o0 + (o1 - o0) * t
+                                onScaleChange(scale)
+                            }
                         }
-                        onScaleChange(scale)
                     }
                 )
             }
@@ -1066,6 +1094,8 @@ private fun ZoomableImageView(
                     do {
                         val event = awaitPointerEvent()
                         val isMultiTouch = event.changes.size > 1
+                        // 더블탭 확대 애니메이션 중 손가락이 들어오면 애니메이션을 멈추고 손을 따른다
+                        if (isMultiTouch || canPan) zoomJob?.cancel()
 
                         if (isMultiTouch || canPan) {
                             val canceled = event.changes.any { it.isConsumed }

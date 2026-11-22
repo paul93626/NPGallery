@@ -1,10 +1,25 @@
 package com.np.gallery.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.EaseIn
+import androidx.compose.animation.core.EaseOutQuint
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SnackbarData
+import androidx.compose.ui.semantics.dismiss
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -89,7 +104,7 @@ fun OperationFeedbackHost(vm: GalleryViewModel, modifier: Modifier = Modifier) {
                 hostState.showSnackbar(
                     message = message,
                     actionLabel = if (current.canUndo) undoLabel else null,
-                    withDismissAction = true,
+                    withDismissAction = false, // 닫기 버튼은 ResultContent가 직접 그림
                     duration = SnackbarDuration.Indefinite
                 )
             }
@@ -105,16 +120,30 @@ fun OperationFeedbackHost(vm: GalleryViewModel, modifier: Modifier = Modifier) {
         else vm.dismissOperationSnackbar(current.id)
     }
 
-    // 사라지는 애니메이션 동안 마지막 값을 유지
-    val lastProgress = remember { mutableStateOf<OperationProgress?>(null) }
-    if (progress != null) lastProgress.value = progress
+    // 진행 카드와 결과 알림을 한 카드로: 카드는 크기만 바뀌고 안의 내용만 교체된다 (Stageshow dynamic-island).
+    // SnackbarHostState는 그대로 써서 되돌리기 시간·접근성 시간 연장·포커스 중 유지 규칙을 유지한다.
+    val data = hostState.currentSnackbarData
+    val running = progress
+    val target: FeedbackPhase? = when {
+        running != null -> FeedbackPhase.Running(running)
+        data != null -> FeedbackPhase.Result(data)
+        else -> null
+    }
+    // 진행이 끝나고 결과가 뜨기까지의 1~2프레임 틈에 카드가 사라졌다 다시 나오지 않게 잠깐 기다린다
+    var shown by remember { mutableStateOf(target) }
+    LaunchedEffect(target) {
+        if (target == null) delay(200)
+        shown = target
+    }
+    // 사라지는 애니메이션 동안 마지막 내용을 유지
+    val lastShown = remember { mutableStateOf<FeedbackPhase?>(null) }
+    shown?.let { lastShown.value = it }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
     ) {
-        SnackbarHost(hostState, Modifier.onFocusChanged { focused = it.hasFocus }.focusGroup().hoverable(hover))
         if (snackbar == null && progress == null) recentUndo?.let { recent ->
             Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
                 TextButton(onClick = { vm.undoLastOperation(recent.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -123,29 +152,96 @@ fun OperationFeedbackHost(vm: GalleryViewModel, modifier: Modifier = Modifier) {
             }
         }
         AnimatedVisibility(
-            visible = progress != null,
-            enter = if (reducedMotion) androidx.compose.animation.EnterTransition.None else
-                fadeIn(androidx.compose.animation.core.tween(160)) + slideInVertically(androidx.compose.animation.core.tween(160)) { 8 },
-            exit = if (reducedMotion) androidx.compose.animation.ExitTransition.None else fadeOut(androidx.compose.animation.core.tween(120))
+            visible = shown != null,
+            enter = if (reducedMotion) EnterTransition.None else
+                fadeIn(tween(160)) + slideInVertically(tween(160)) { 8 },
+            exit = if (reducedMotion) ExitTransition.None else fadeOut(tween(120))
         ) {
-            lastProgress.value?.let { p -> OperationProgressCard(p, onCancel = vm::cancelOperation) }
+            FeedbackCard(
+                modifier = Modifier.onFocusChanged { focused = it.hasFocus }.focusGroup().hoverable(hover)
+            ) {
+                AnimatedContent(
+                    targetState = lastShown.value,
+                    contentKey = { phase ->
+                        when (phase) {
+                            is FeedbackPhase.Running -> "running"
+                            is FeedbackPhase.Result -> phase.data
+                            null -> null
+                        }
+                    },
+                    transitionSpec = {
+                        if (reducedMotion) EnterTransition.None togetherWith ExitTransition.None
+                        else (fadeIn(tween(240, delayMillis = 160)) +
+                            scaleIn(tween(400, delayMillis = 160, easing = EaseOutQuint), initialScale = 0.88f))
+                            .togetherWith(fadeOut(tween(120, easing = EaseIn)) + scaleOut(tween(140, easing = EaseIn), targetScale = 0.88f))
+                            // 카드(Surface) 안에서 크기가 바뀌어 배경·그림자가 함께 따라온다
+                            .using(SizeTransform { _, _ -> tween(300, easing = EaseOutQuint) })
+                    },
+                    label = "operationFeedback"
+                ) { phase ->
+                    when (phase) {
+                        is FeedbackPhase.Running -> ProgressContent(phase.progress, onCancel = vm::cancelOperation)
+                        is FeedbackPhase.Result -> ResultContent(phase.data)
+                        null -> Unit
+                    }
+                }
+            }
         }
     }
 }
 
+private sealed interface FeedbackPhase {
+    data class Running(val progress: OperationProgress) : FeedbackPhase
+    data class Result(val data: SnackbarData) : FeedbackPhase
+}
+
 @Composable
-private fun OperationProgressCard(progress: OperationProgress, onCancel: () -> Unit) {
+private fun FeedbackCard(modifier: Modifier, content: @Composable () -> Unit) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
         shadowElevation = 6.dp,
-        modifier = Modifier
+        modifier = modifier
             .padding(horizontal = 16.dp)
             .widthIn(max = 480.dp)
             .fillMaxWidth()
+    ) { content() }
+}
+
+@Composable
+private fun ResultContent(data: SnackbarData) {
+    val closeLabel = stringResource(R.string.close)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .heightIn(min = 56.dp)
+            .padding(start = 16.dp, end = 4.dp)
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+                dismiss(label = closeLabel) { data.dismiss(); true }
+            }
     ) {
+        Text(
+            text = data.visuals.message,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f).padding(vertical = 8.dp)
+        )
+        data.visuals.actionLabel?.let { label ->
+            TextButton(onClick = { data.performAction() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(label, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        IconButton(onClick = { data.dismiss() }) {
+            Icon(Icons.Filled.Close, contentDescription = closeLabel)
+        }
+    }
+}
+
+@Composable
+private fun ProgressContent(progress: OperationProgress, onCancel: () -> Unit) {
+    run {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)

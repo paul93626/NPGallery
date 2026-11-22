@@ -50,6 +50,7 @@ fun CreateFolderDialog(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val enterNameError = stringResource(R.string.gallery_error_enter_folder_name)
     val folderExistsError = stringResource(R.string.gallery_error_folder_exists)
+    val shake = rememberErrorShake()
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -112,12 +113,8 @@ fun CreateFolderDialog(
                     placeholder = { Text(stringResource(R.string.gallery_folder_name_placeholder)) },
                     singleLine = true,
                     isError = errorMessage != null,
-                    supportingText = {
-                        if (errorMessage != null) {
-                            Text(errorMessage!!, color = MaterialTheme.colorScheme.error)
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
+                    supportingText = { NameFieldMessage(errorMessage, stringResource(R.string.gallery_create_folder_hint)) },
+                    modifier = Modifier.fillMaxWidth().errorShake(shake)
                 )
 
                 if (selectedCount > 0) {
@@ -148,11 +145,13 @@ fun CreateFolderDialog(
                     val clean = folderName.trim()
                     if (clean.isBlank()) {
                         errorMessage = enterNameError
+                        shake.play()
                         return@TextButton
                     }
                     val target = File(parentDir, clean)
                     if (target.exists()) {
                         errorMessage = folderExistsError
+                        shake.play()
                         return@TextButton
                     }
                     onConfirm(target, moveSelectedItems)

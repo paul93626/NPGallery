@@ -167,9 +167,21 @@ fun GalleryScreen(
                 // 검색창 애니메이션
                 GallerySearchBar(vm = vm, state = state)
 
+                // 권한 없음 / 로딩(스켈레톤) / 본문 사이를 300ms 겹쳐 전환 → 스켈레톤이 제자리에서 사진으로 바뀜
+                val bodyPhase = when {
+                    !hasPermission -> 0
+                    isLoading && visibleItems.isEmpty() && albums.isEmpty() -> 1
+                    else -> 2
+                }
+                androidx.compose.animation.Crossfade(
+                    targetState = bodyPhase,
+                    animationSpec = tween(if (com.np.gallery.ui.components.LocalReducedMotion.current) 0 else 300),
+                    modifier = Modifier.fillMaxSize(),
+                    label = "bodyPhase"
+                ) { phase ->
                 when {
                     // 권한 없음 안내
-                    !hasPermission -> {
+                    phase == 0 -> {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
@@ -189,7 +201,7 @@ fun GalleryScreen(
                         }
                     }
                     // 로딩 중
-                    isLoading && visibleItems.isEmpty() && albums.isEmpty() -> {
+                    phase == 1 -> {
                         com.np.gallery.ui.components.SkeletonGrid(columns = columns)
                     }
                     else -> {
@@ -274,6 +286,7 @@ fun GalleryScreen(
                             }
                         }
                     }
+                }
                 }
             }
 

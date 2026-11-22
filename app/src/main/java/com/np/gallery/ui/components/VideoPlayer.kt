@@ -447,8 +447,8 @@ fun VideoPlayer(
         // 비디오 확대 배율 표시 및 리셋 칩 (상단 중앙)
         AnimatedVisibility(
             visible = scale > 1.05f,
-            enter = fadeIn() + scaleIn(),
-            exit = fadeOut() + scaleOut(),
+            enter = fadeIn() + scaleIn(initialScale = 0.85f),
+            exit = fadeOut() + scaleOut(targetScale = 0.85f),
             modifier = Modifier
                 .statusBarsPadding()
                 .padding(top = 16.dp)
@@ -488,8 +488,8 @@ fun VideoPlayer(
         // 2. 좌측 더블탭 리플 애니메이션 피드백 (10초 뒤로)
         AnimatedVisibility(
             visible = seekSide == -1,
-            enter = fadeIn() + scaleIn(),
-            exit = fadeOut() + scaleOut(),
+            enter = fadeIn() + scaleIn(initialScale = 0.85f),
+            exit = fadeOut() + scaleOut(targetScale = 0.85f),
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .padding(start = 36.dp)
@@ -523,8 +523,8 @@ fun VideoPlayer(
         // 3. 우측 더블탭 리플 애니메이션 피드백 (10초 앞으로)
         AnimatedVisibility(
             visible = seekSide == 1,
-            enter = fadeIn() + scaleIn(),
-            exit = fadeOut() + scaleOut(),
+            enter = fadeIn() + scaleIn(initialScale = 0.85f),
+            exit = fadeOut() + scaleOut(targetScale = 0.85f),
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(end = 36.dp)

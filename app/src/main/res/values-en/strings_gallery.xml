@@ -173,6 +173,8 @@
     <string name="gallery_folder_name_placeholder">e.g. Travel, Daily, Screenshots</string>
     <string name="gallery_create_folder_move_selected">Move %1$d selected items into the new folder</string>
     <string name="gallery_error_enter_folder_name">Enter a folder name.</string>
+    <string name="gallery_create_folder_hint">You can\'t reuse a folder name in the same place.</string>
+    <string name="gallery_rename_folder_hint">Can\'t contain / \\ : * ? \" &lt; &gt; |</string>
     <string name="gallery_error_folder_exists">A folder with this name already exists.</string>
     <string name="gallery_create">Create</string>
 

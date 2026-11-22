@@ -137,6 +137,8 @@ internal fun GalleryMediaGrid(
                 )
             }
         }
+        // 핀치로 열 수가 바뀌거나 항목이 추가·삭제될 때 칸이 새 자리로 미끄러져 감
+        val placementReduced = com.np.gallery.ui.components.LocalReducedMotion.current
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             state = gridState,
@@ -172,18 +174,20 @@ internal fun GalleryMediaGrid(
                         key = "header_$dateLabel",
                         span = { GridItemSpan(columns) }
                     ) {
-                        TimelineHeader(dateLabel = dateLabel, count = groupList.size, hasBackground = hasBackground)
+                        Box(placement(placementReduced)) {
+                            TimelineHeader(dateLabel = dateLabel, count = groupList.size, hasBackground = hasBackground)
+                        }
                     }
 
                     // 그룹 내 사진/동영상 아이템 (목록 보기면 한 줄 전체 폭)
                     items(groupList, key = { it.id }, span = { itemSpan(maxLineSpan) }) { item ->
-                        mediaCell(item)
+                        Box(placement(placementReduced)) { mediaCell(item) }
                     }
                 }
             } else {
                 // 일반 단일 그리드 렌더링
                 items(visibleItems, key = { it.id }, span = { itemSpan(maxLineSpan) }) { item ->
-                    mediaCell(item)
+                    Box(placement(placementReduced)) { mediaCell(item) }
                 }
             }
         }
@@ -308,3 +312,11 @@ fun MediaItemCard(
     )
 }
 
+
+// 칸 위치 이동 애니메이션 (foundation 1.6: animateItem() 대신 animateItemPlacement)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun androidx.compose.foundation.lazy.grid.LazyGridItemScope.placement(reduced: Boolean): Modifier =
+    if (reduced) Modifier
+    else Modifier.animateItemPlacement(
+        androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.EaseOutQuint)
+    )

@@ -62,6 +62,7 @@ fun RenameFolderDialog(
     val enterNameError = stringResource(R.string.gallery_error_enter_folder_name_rename)
     val invalidCharsError = stringResource(R.string.gallery_error_invalid_chars)
     val sameNameError = stringResource(R.string.gallery_error_same_name_exists)
+    val shake = rememberErrorShake()
 
     LaunchedEffect(Unit) {
         try {
@@ -131,11 +132,7 @@ fun RenameFolderDialog(
                     label = { Text(stringResource(R.string.gallery_new_folder_name)) },
                     singleLine = true,
                     isError = errorMessage != null,
-                    supportingText = {
-                        if (errorMessage != null) {
-                            Text(errorMessage!!, color = MaterialTheme.colorScheme.error)
-                        }
-                    },
+                    supportingText = { NameFieldMessage(errorMessage, stringResource(R.string.gallery_rename_folder_hint)) },
                     trailingIcon = {
                         if (textFieldValue.text.isNotEmpty()) {
                             IconButton(onClick = { textFieldValue = TextFieldValue("") }) {
@@ -145,6 +142,7 @@ fun RenameFolderDialog(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .errorShake(shake)
                         .focusRequester(focusRequester)
                 )
             }
@@ -155,6 +153,7 @@ fun RenameFolderDialog(
                     val trimmed = textFieldValue.text.trim()
                     if (trimmed.isEmpty()) {
                         errorMessage = enterNameError
+                        shake.play()
                         return@Button
                     }
                     if (trimmed == folder.name) {
@@ -164,11 +163,13 @@ fun RenameFolderDialog(
                     val invalidChars = charArrayOf('/', '\\', ':', '*', '?', '"', '<', '>', '|')
                     if (trimmed.any { it in invalidChars }) {
                         errorMessage = invalidCharsError
+                        shake.play()
                         return@Button
                     }
                     val parent = folder.parentFile
                     if (parent != null && File(parent, trimmed).exists()) {
                         errorMessage = sameNameError
+                        shake.play()
                         return@Button
                     }
                     onConfirm(trimmed)

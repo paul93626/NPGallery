@@ -167,6 +167,8 @@
     <string name="gallery_folder_name_placeholder">예: 여행, 일상, 스크린샷</string>
     <string name="gallery_create_folder_move_selected">선택한 %1$d개 항목을 새 폴더로 바로 이동</string>
     <string name="gallery_error_enter_folder_name">폴더 이름을 입력하세요.</string>
+    <string name="gallery_create_folder_hint">같은 위치에 같은 이름의 폴더는 만들 수 없습니다.</string>
+    <string name="gallery_rename_folder_hint">특수문자(/, \\, :, *, ?, \", &lt;, &gt;, |)는 쓸 수 없습니다.</string>
     <string name="gallery_error_folder_exists">이미 존재하는 폴더 이름입니다.</string>
     <string name="gallery_create">만들기</string>
 

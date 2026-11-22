@@ -1,0 +1,577 @@
+<title>NP Gallery 모션 다듬기</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one column of before/after cards; each card puts two phones side by side and the Compose code below.
+   Dark single look on purpose: the phones use NP Gallery's own dark theme (olive ground, lime primary). */
+:root {
+  color-scheme: dark;
+  --bg: #0E100B;
+  --surface: #181B13;
+  --surface-2: #21251A;
+  --line: #2F3426;
+  --fg: #EEF1E4;
+  --muted: #A3A994;
+  --accent: #ADCE60;
+  --warn: #E9A86B;
+  --app-bg: #12140E;
+  --app-card: #1E2117;
+  --sans: "Noto Sans KR", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  /* 이징 토큰: Design Library 이징 곡선에서 가져옴 */
+  --quint: cubic-bezier(.22,1,.36,1);
+  --settle: cubic-bezier(.32,.72,0,1);
+  --emph: cubic-bezier(.05,.7,.1,1);
+  --ein: cubic-bezier(.4,0,1,1);
+  --fosi: cubic-bezier(.4,0,.2,1);
+}
+html { background: var(--bg); }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 400 15px/1.6 var(--sans);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 56px;
+}
+.wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 28px; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { margin: 0; }
+code, .mono { font-family: var(--mono); font-size: .86em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+header { display: grid; gap: 10px; }
+.eyebrow { font: 600 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+header h1 { font-size: clamp(26px, 6vw, 36px); font-weight: 800; }
+header p { color: var(--muted); max-width: 66ch; }
+.tokens { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.tok { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px; font-size: 13px; color: var(--muted); }
+.tok b { color: var(--fg); font-weight: 700; }
+.tok code { color: var(--accent); }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 18px; display: grid; gap: 14px; min-width: 0; }
+.card-head { display: grid; gap: 4px; }
+.card-head .row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.card h2 { font-size: 19px; font-weight: 800; }
+.where { font: 12px var(--mono); color: var(--muted); }
+.pri { font-size: 12px; border-radius: 999px; padding: 1px 9px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-weight: 700; }
+.pri.mid { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.card p.why { color: var(--muted); font-size: 14px; max-width: 70ch; }
+
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.side { display: grid; gap: 8px; justify-items: center; min-width: 0; }
+.side .lbl { font-size: 13px; font-weight: 700; }
+.side .lbl.now { color: var(--muted); }
+.side .lbl.new { color: var(--accent); }
+.side .spec { font: 11.5px/1.5 var(--mono); color: var(--muted); text-align: center; }
+.play { font: inherit; font-size: 14px; font-weight: 700; justify-self: start; color: #12140E; background: var(--accent); border: 0; border-radius: 999px; padding: 8px 18px; cursor: pointer; }
+.play:active { transform: scale(.97); }
+
+/* phone */
+.phone { position: relative; width: min(100%, 200px); aspect-ratio: 9 / 17; max-width: 100%; border: 5px solid #050604; border-radius: 26px; overflow: hidden; background: var(--app-bg); box-shadow: 0 0 0 1px var(--line); }
+.ph-bar { height: 22px; display: flex; align-items: center; padding: 0 12px; font: 600 10px var(--mono); color: var(--muted); }
+.ph-title { padding: 2px 12px 8px; font-size: 13px; font-weight: 800; }
+.photo { position: absolute; inset: 0; background:
+  radial-gradient(circle at 70% 30%, #F4D58D 0 9%, transparent 10%),
+  linear-gradient(180deg, #5E7FA3 0 52%, #3D5A3A 52% 70%, #2A3D27 70%); }
+.photo::after { content: ""; position: absolute; left: 18%; bottom: 30%; width: 34%; height: 22%; background: #23301F; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.tile { border-radius: 4px; aspect-ratio: 1; background: linear-gradient(135deg, hsl(var(--h) 45% 55%), hsl(calc(var(--h) + 35) 40% 30%)); }
+
+/* 1. double tap */
+.dt .photo { transform-origin: 50% 50%; }
+.dt .tap { position: absolute; left: 70%; top: 32%; width: 26px; height: 26px; margin: -13px; border-radius: 50%; background: rgba(255,255,255,.45); opacity: 0; transform: scale(.5); pointer-events: none; }
+.dt .tap.on { animation: tap .45s ease-out; }
+@keyframes tap { 0% { opacity: 1; transform: scale(.5); } 100% { opacity: 0; transform: scale(1.4); } }
+.dt.now .photo.z { transform: scale(2.5); }
+.dt.new .photo { transform-origin: 70% 32%; transition: transform 280ms var(--quint); }
+.dt.new .photo.z { transform: scale(2.5); }
+
+/* 2. pinch grid */
+.pg .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 0 6px; }
+.pg .grid.c3 { grid-template-columns: repeat(3, 1fr); }
+.pg .hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); font: 600 10px var(--mono); color: var(--muted); background: var(--app-card); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+
+/* 3. viewer open */
+.vo .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 0 6px; }
+.vo .viewer { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+.vo .viewer .photo { inset: 22% 0; }
+.vo.now .viewer { transition: opacity 120ms var(--fosi); }
+.vo.now .viewer.on { opacity: 1; transition: opacity 180ms var(--fosi); }
+.vo.new .viewer { transform: scale(.96); transition: opacity 200ms var(--ein), transform 200ms var(--ein); }
+.vo.new .viewer.on { opacity: 1; transform: scale(1); transition: opacity 300ms var(--emph), transform 300ms var(--emph); }
+.vo.new .viewer.from { transform: scale(.92); transition: none; }
+
+/* 4. rotate */
+.rt .stage { position: absolute; inset: 0; background: #000; display: grid; place-items: center; }
+.rt .pic { position: relative; width: 78%; aspect-ratio: 4 / 3; overflow: hidden; }
+.rt .pic .photo { inset: 0; }
+.rt.now .pic { transition: transform 650ms cubic-bezier(.34,1.56,.64,1); }
+.rt.new .pic { transition: transform 320ms var(--settle); }
+
+/* 5. viewer bars */
+.vb .stage { position: absolute; inset: 0; background: #000; }
+.vb .stage .photo { inset: 24% 0; }
+.vb .top, .vb .bot { position: absolute; left: 0; right: 0; height: 40px; background: rgba(18,20,14,.85); display: flex; align-items: center; justify-content: space-around; padding: 0 10px; }
+.vb .top { top: 0; justify-content: flex-start; gap: 8px; font-size: 11px; font-weight: 700; }
+.vb .bot { bottom: 0; }
+.vb .bot i { width: 14px; height: 14px; border-radius: 4px; background: var(--muted); opacity: .8; }
+.vb.now .top, .vb.now .bot { transition: transform 350ms var(--fosi), opacity 350ms var(--fosi); }
+.vb.now .off .top { transform: translateY(-100%); opacity: 0; }
+.vb.now .off .bot { transform: translateY(100%); opacity: 0; }
+.vb.new .top, .vb.new .bot { transition: transform 220ms var(--quint), opacity 220ms var(--quint); }
+.vb.new .off .top, .vb.new .off .bot { transition: transform 150ms var(--ein), opacity 150ms var(--ein); opacity: 0; }
+.vb.new .off .top { transform: translateY(-12px); }
+.vb.new .off .bot { transform: translateY(12px); }
+
+/* final plan */
+.final { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.steps li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: start; }
+.steps .st { font: 700 12px var(--mono); color: #12140E; background: var(--accent); border-radius: 8px; padding: 3px 0; text-align: center; }
+.steps li:nth-child(2) .st { background: var(--warn); }
+.steps li:nth-child(3) .st { background: var(--muted); }
+.steps b { display: block; font-size: 14.5px; }
+.steps small { color: var(--muted); font-size: 13px; }
+.part-h { font-size: 20px; font-weight: 800; margin-top: 8px; }
+.src { font: 600 11.5px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+.pri.low { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted); }
+
+/* 6. skeleton */
+.sk .layers { position: relative; }
+.sk .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 0 6px; }
+.sk .real { position: absolute; inset: 0; }
+.sk .skel i { aspect-ratio: 1; border-radius: 4px; background: var(--app-card); animation: pulse 1.4s ease-in-out infinite alternate; }
+@keyframes pulse { from { opacity: .45; } to { opacity: 1; } }
+.sk .real .tile { opacity: 0; }
+.sk.on .real .tile { opacity: 1; transition: opacity 300ms var(--fosi); transition-delay: var(--d); }
+.sk.now .skel { opacity: 1; }
+.sk.now.on .skel { opacity: 0; }
+.sk.new .skel { transition: opacity 300ms var(--fosi); }
+.sk.new.on .skel { opacity: 0; }
+.sk.now.on .real .tile { transition-delay: calc(var(--d) + 220ms); }
+
+/* 7. op feedback */
+.op .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 0 6px; opacity: .55; }
+.op .host { position: absolute; left: 8px; right: 8px; bottom: 12px; height: 64px; }
+.opcard { position: absolute; left: 0; right: 0; bottom: 0; background: #2A2E22; border-radius: 14px; box-shadow: 0 6px 16px rgba(0,0,0,.45); font-size: 10.5px; overflow: hidden; }
+.oc-in { padding: 9px 11px; display: grid; gap: 6px; }
+.oc-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.oc-row small { color: var(--muted); font: 10px var(--mono); }
+.oc-bar { height: 3px; border-radius: 3px; background: #3A3F30; overflow: hidden; }
+.oc-bar span { display: block; height: 100%; width: 66%; background: var(--accent); }
+.undo { color: var(--accent); }
+.op.now .prog { transition: opacity 120ms var(--fosi); }
+.op.now .snack { opacity: 0; transform: scale(.85); transition: opacity 150ms var(--fosi), transform 150ms var(--fosi); }
+.op.now.done .prog { opacity: 0; }
+.op.now.done .snack { opacity: 1; transform: none; transition-delay: 260ms; }
+.op.new .one { height: 50px; transition: height 300ms var(--quint); }
+.op.new.done .one { height: 34px; }
+.op.new .oc-in { position: absolute; left: 0; right: 0; top: 0; }
+.op.new .p { transition: opacity 120ms var(--ein), transform 140ms var(--ein); }
+.op.new .r { opacity: 0; transform: scale(.88); transition: opacity 120ms var(--ein), transform 140ms var(--ein); }
+.op.new.done .p { opacity: 0; transform: scale(.88); }
+.op.new.done .r { opacity: 1; transform: none; transition: opacity 240ms ease-out 160ms, transform 400ms var(--quint) 160ms; }
+
+/* 8. dialog error */
+.fe { background: #0A0B08; }
+.fe .dlg { position: absolute; left: 10px; right: 10px; top: 26%; background: #23271C; border-radius: 18px; padding: 14px 12px 10px; display: grid; gap: 6px; font-size: 11px; }
+.fe .dlg > b { font-size: 13px; }
+.fe .fld { border: 1.5px solid var(--muted); border-radius: 6px; padding: 8px 9px; margin-top: 4px; transition: border-color 150ms; }
+.fe .lane { position: relative; display: grid; font-size: 10px; padding-left: 4px; }
+.fe .msg { grid-area: 1 / 1; }
+.fe .hint { color: var(--muted); }
+.fe .err { color: #F2B8B5; }
+.fe .btns { display: flex; justify-content: flex-end; gap: 14px; padding-top: 6px; font-weight: 700; color: var(--accent); }
+.fe.now .lane { display: none; }
+.fe.now.err-on .lane { display: grid; }
+.fe.err-on .fld { border-color: #F2B8B5; }
+.fe.new .msg { transition: opacity 250ms ease; }
+.fe.new .err { opacity: 0; }
+.fe.new.err-on .err { opacity: 1; transition-delay: 80ms; }
+.fe.new.err-on .hint { opacity: 0; }
+.fe.new .fld.shake { animation: shake 280ms linear; }
+@keyframes shake { 14% { transform: translateX(-8px); } 36% { transform: translateX(8px); } 57% { transform: translateX(-5px); } 79% { transform: translateX(3px); } 100% { transform: none; } }
+
+details { border-top: 1px solid var(--line); padding-top: 10px; }
+summary { cursor: pointer; font-size: 13.5px; font-weight: 700; color: var(--fg); }
+pre { margin: 10px 0 0; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; overflow-x: auto; font: 12px/1.65 var(--mono); color: var(--fg); }
+pre .c { color: var(--muted); }
+
+.minor { display: grid; gap: 8px; }
+.minor li { color: var(--muted); font-size: 14px; }
+.minor li b { color: var(--fg); }
+.minor ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.keep { color: var(--muted); font-size: 13.5px; }
+.keep b { color: var(--fg); }
+
+@media (max-width: 420px) { .card { padding: 14px; } .pair { gap: 8px; } }
+@media (prefers-reduced-motion: reduce) { .phone *, .phone *::after { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+<header>
+  <span class="eyebrow">NP Gallery · Motion pass · 2026-11-22</span>
+  <h1>NP Gallery 모션 다듬기 시안</h1>
+  <p>Design Library의 이징 곡선·모션 원칙(1~5번 카드)과 Stageshow 예제(6~8번 카드)를 앱 코드 56곳의 애니메이션에 대 보고 여덟 곳을 골랐습니다. 각 카드의 ‘재생’을 누르면 왼쪽(지금 코드 그대로)과 오른쪽(제안)이 동시에 움직입니다. 반영 순서는 바로 아래 ‘최종 제안’에 있습니다.</p>
+  <div class="tokens">
+    <span class="tok"><b>EaseOutQuint</b> <code>.22,1,.36,1</code> 들어옴·확대</span>
+    <span class="tok"><b>EaseOutSettle</b> <code>.32,.72,0,1</code> 회전 안착</span>
+    <span class="tok"><b>M3 emphasized decel</b> <code>.05,.7,.1,1</code> 화면 열기</span>
+    <span class="tok"><b>배민 ease-in</b> <code>.4,0,1,1</code> 나감·닫기</span>
+  </div>
+</header>
+
+<section class="card final">
+  <h2>최종 제안</h2>
+  <p class="why">작게 고쳐도 체감이 큰 것부터 묶었습니다. 1차는 파일 하나씩만 건드리고, 3차만 구조가 바뀝니다.</p>
+  <ol class="steps">
+    <li><span class="st">1차</span><div><b>1 더블탭 확대 · 4 90도 회전 · 3 뷰어 열기 · 8 다이얼로그 오류</b><small>ViewerScreen · MainActivity · CreateFolder/RenameFolder 다이얼로그. 각각 몇 줄 수정, 자주 쓰는 동작이라 바로 느껴짐.</small></div></li>
+    <li><span class="st">2차</span><div><b>2 핀치 열 변경 · 5 뷰어 막대 · 6 스켈레톤에서 사진으로</b><small>GalleryTimelineGrid · ViewerScreen · GalleryScreen. 실기기에서 프레임 끊김이 없는지 같이 확인.</small></div></li>
+    <li><span class="st">3차</span><div><b>7 작업 진행과 결과를 한 카드로</b><small>OperationFeedbackHost. SnackbarHost 대신 직접 그리는 카드로 바뀌어서 되돌리기 시간·접근성 안내를 다시 맞춰야 함.</small></div></li>
+  </ol>
+  <p class="keep"><b>Stageshow에서 안 가져온 것</b> · hero-demo(홍보 화면용 연출) · ai-chat(앱에 대화 화면 없음) · chart-scrub(차트 없음. 숫자 굴림만 빠른 스크롤 날짜에 작게 적용) · 블러 전환(Compose 블러는 Android 12 이상이라 제외).</p>
+</section>
+
+<!-- 1 -->
+<section class="card" data-demo="dt">
+  <div class="card-head">
+    <div class="row"><h2>1. 더블탭 확대</h2><span class="pri">우선</span></div>
+    <span class="where">ViewerScreen.kt:1046 · onDoubleTap</span>
+  </div>
+  <p class="why">지금은 <code>scale = 2.5f</code>를 바로 대입해서 한 프레임 만에 튀어 들어가고, 확대 중심도 화면 가운데로 고정입니다. 탭한 자리를 기준으로 280ms 동안 감속하며 들어가면 사진 앱다운 느낌이 납니다. 원칙 2 ‘상태 변화는 이어서 보여준다’에 해당합니다.</p>
+  <div class="pair">
+    <div class="side"><span class="lbl now">지금</span><div class="phone dt now"><div class="photo"></div><span class="tap"></span></div><span class="spec">즉시 · 가운데 기준</span></div>
+    <div class="side"><span class="lbl new">제안</span><div class="phone dt new"><div class="photo"></div><span class="tap"></span></div><span class="spec">280ms EaseOutQuint · 탭한 곳 기준</span></div>
+  </div>
+  <button class="play" type="button" id="play-dt">재생</button>
+  <details><summary>Compose 코드</summary>
+<pre><span class="c">// ViewerScreen.kt onDoubleTap = { tap -> ... }</span>
+onDoubleTap = { tap ->
+    val center = Offset(size.width / 2f, size.height / 2f)
+    val s0 = scale; val o0 = offset
+    val zoomIn = s0 <= 1.05f
+    val s1 = if (zoomIn) 2.5f else 1f
+    val o1 = if (zoomIn) (center - tap) * (s1 - 1f) else Offset.Zero
+    coroutineScope.launch {
+        animate(0f, 1f, animationSpec = tween(280, easing = EaseOutQuint)) { t, _ ->
+            scale = lerp(s0, s1, t)
+            offset = lerp(o0, o1, t)   <span class="c">// 기존 경계 clamp가 있으면 o1에 먼저 적용</span>
+            onScaleChange(scale)
+        }
+    }
+}</pre>
+  </details>
+</section>
+
+<!-- 2 -->
+<section class="card" data-demo="pg">
+  <div class="card-head">
+    <div class="row"><h2>2. 핀치로 열 수 바꾸기</h2><span class="pri">우선</span></div>
+    <span class="where">GalleryTimelineGrid.kt:78 · detectTransformGestures</span>
+  </div>
+  <p class="why">손가락을 벌리는 동안 화면은 가만히 있다가 문턱(1.35배)을 넘는 순간 4열이 3열로 뚝 바뀝니다. 각 칸이 새 자리로 미끄러져 가게 하면 어느 사진이 어디로 갔는지 눈으로 따라갈 수 있습니다. 칸마다 <code>animateItemPlacement()</code>만 붙이면 됩니다.</p>
+  <div class="pair">
+    <div class="side"><span class="lbl now">지금</span><div class="phone pg now"><div class="ph-bar">9:41</div><div class="ph-title">사진</div><div class="grid"></div><span class="hint">4열</span></div><span class="spec">즉시 재배치</span></div>
+    <div class="side"><span class="lbl new">제안</span><div class="phone pg new"><div class="ph-bar">9:41</div><div class="ph-title">사진</div><div class="grid"></div><span class="hint">4열</span></div><span class="spec">260ms EaseOutQuint · 위치만 이동, 크기는 즉시</span></div>
+  </div>
+  <button class="play" type="button" id="play-pg">재생</button>
+  <details><summary>Compose 코드</summary>
+<pre><span class="c">// BOM 2024.06.00(foundation 1.6)이라 animateItem() 대신 animateItemPlacement()</span>
+<span class="c">// @OptIn(ExperimentalFoundationApi::class) 필요 · items에 key = { it.id }는 이미 있음</span>
+items(items, key = { it.id }) { item ->
+    MediaThumbnailCell(
+        item = item,
+        modifier = Modifier.animateItemPlacement(
+            tween(260, easing = EaseOutQuint)
+        ),
+        ...
+    )
+}
+<span class="c">// 날짜 헤더(item span)에도 같은 Modifier를 주면 헤더와 사진이 함께 움직임</span></pre>
+  </details>
+</section>
+
+<!-- 3 -->
+<section class="card" data-demo="vo">
+  <div class="card-head">
+    <div class="row"><h2>3. 뷰어 열기·닫기</h2><span class="pri">우선</span></div>
+    <span class="where">MainActivity.kt:377 · viewer/{id} enter/exit</span>
+  </div>
+  <p class="why">지금은 180ms 페이드뿐이라 그리드 위에 검은 막이 덮이는 느낌입니다. 0.92배에서 1배로 살짝 커지며 열리면 ‘사진 속으로 들어간다’는 방향이 생깁니다. 닫을 때는 더 짧고 가속하는 곡선으로 빨리 빠집니다. 공유 요소 전환까지 가지 않아도 되는 가벼운 버전입니다.</p>
+  <div class="pair">
+    <div class="side"><span class="lbl now">지금</span><div class="phone vo now"><div class="ph-bar">9:41</div><div class="ph-title">사진</div><div class="grid"></div><div class="viewer"><div class="photo"></div></div></div><span class="spec">열기 180ms 페이드 · 닫기 120ms</span></div>
+    <div class="side"><span class="lbl new">제안</span><div class="phone vo new"><div class="ph-bar">9:41</div><div class="ph-title">사진</div><div class="grid"></div><div class="viewer"><div class="photo"></div></div></div><span class="spec">열기 300ms 0.92→1 · 닫기 200ms ease-in</span></div>
+  </div>
+  <button class="play" type="button" id="play-vo">재생</button>
+  <details><summary>Compose 코드</summary>
+<pre>enterTransition = {
+    if (reducedMotion) EnterTransition.None
+    else fadeIn(tween(300, easing = EmphasizedDecel)) +
+         scaleIn(tween(300, easing = EmphasizedDecel), initialScale = 0.92f)
+},
+popExitTransition = {
+    if (reducedMotion) ExitTransition.None
+    else fadeOut(tween(200, easing = EaseIn)) +
+         scaleOut(tween(200, easing = EaseIn), targetScale = 0.96f)
+},
+<span class="c">// exitTransition / popEnterTransition(그리드 쪽)은 지금처럼 페이드 유지</span></pre>
+  </details>
+</section>
+
+<!-- 4 -->
+<section class="card" data-demo="rt">
+  <div class="card-head">
+    <div class="row"><h2>4. 90도 회전</h2><span class="pri mid">권장</span></div>
+    <span class="where">ViewerScreen.kt:437, 771 · animatedRotation</span>
+  </div>
+  <p class="why"><code>DampingRatioMediumBouncy</code> + <code>StiffnessLow</code>라 회전이 90도를 지나쳤다 돌아오며 0.6초 넘게 출렁입니다. 사진이 흔들리면 다 돌았는지 헷갈립니다. 출렁임 없이 320ms에 딱 멈추게 합니다. 손으로 돌리다 놓는 경우(437행)도 같은 값으로 맞춥니다.</p>
+  <div class="pair">
+    <div class="side"><span class="lbl now">지금</span><div class="phone rt now"><div class="stage"><div class="pic"><div class="photo"></div></div></div></div><span class="spec">bouncy spring (CSS 근사 650ms)</span></div>
+    <div class="side"><span class="lbl new">제안</span><div class="phone rt new"><div class="stage"><div class="pic"><div class="photo"></div></div></div></div><span class="spec">320ms EaseOutSettle · 넘침 없음</span></div>
+  </div>
+  <button class="play" type="button" id="play-rt">재생</button>
+  <details><summary>Compose 코드</summary>
+<pre>animatedRotation.animateTo(
+    targetValue = target,
+    animationSpec = tween(320, easing = EaseOutSettle)
+)
+<span class="c">// 90° 버튼(771행)은 target을 value가 아니라 targetValue로 계산</span>
+val target = animatedRotation.targetValue + 90f  <span class="c">// 회전 중 또 눌러도 135°가 아닌 180°에 멈춤</span>
+<span class="c">// spring을 유지하고 싶다면: spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)</span></pre>
+  </details>
+</section>
+
+<!-- 5 -->
+<section class="card" data-demo="vb">
+  <div class="card-head">
+    <div class="row"><h2>5. 뷰어 위·아래 막대 숨기기</h2><span class="pri mid">권장</span></div>
+    <span class="where">ViewerScreen.kt:494, 734 · slideInVertically { ±it }</span>
+  </div>
+  <p class="why">사진을 탭할 때마다 막대가 자기 높이만큼 통째로 밀려 나갔다 들어옵니다. 자주 누르는 동작이라 움직임이 크면 시끄럽습니다. 12dp만 움직이고 페이드로 처리하고, 숨길 때가 더 빠르게 합니다.</p>
+  <div class="pair">
+    <div class="side"><span class="lbl now">지금</span><div class="phone vb now"><div class="stage"><div class="photo"></div><div class="top">‹ &nbsp;IMG_2041.jpg</div><div class="bot"><i></i><i></i><i></i><i></i></div></div></div><span class="spec">높이 전체 슬라이드 · 기본 스프링</span></div>
+    <div class="side"><span class="lbl new">제안</span><div class="phone vb new"><div class="stage"><div class="photo"></div><div class="top">‹ &nbsp;IMG_2041.jpg</div><div class="bot"><i></i><i></i><i></i><i></i></div></div></div><span class="spec">나타남 220ms · 숨김 150ms · 12dp</span></div>
+  </div>
+  <button class="play" type="button" id="play-vb">재생</button>
+  <details><summary>Compose 코드</summary>
+<pre><span class="c">// 위 막대 (아래 막대는 부호만 반대)</span>
+val shift = with(LocalDensity.current) { 12.dp.roundToPx() }
+...
+enter = fadeIn(tween(220, easing = EaseOutQuint)) +
+        slideInVertically(tween(220, easing = EaseOutQuint)) { -shift },
+exit  = fadeOut(tween(150, easing = EaseIn)) +
+        slideOutVertically(tween(150, easing = EaseIn)) { -shift },</pre>
+  </details>
+</section>
+
+<h2 class="part-h">Stageshow 예제에서 가져온 것</h2>
+
+<!-- 6 -->
+<section class="card" data-demo="sk">
+  <div class="card-head">
+    <div class="row"><h2>6. 스켈레톤에서 사진으로</h2><span class="pri mid">권장</span><span class="src">loading</span></div>
+    <span class="where">GalleryScreen.kt:192 · when 분기 SkeletonGrid → 그리드</span>
+  </div>
+  <p class="why">Stageshow loading 예제는 콘텐츠와 같은 모양의 스켈레톤이 위에서부터 실제 행으로 바뀝니다. 지금 앱은 <code>when</code> 분기가 바뀌는 순간 스켈레톤이 사라지고 빈 칸이 나왔다가 사진이 차오릅니다. 두 화면을 300ms 동안 겹치게만 해도 칸 위치가 같아서 그 자리에서 사진으로 바뀌는 것처럼 보입니다. 칸마다 나타나는 효과는 Coil <code>crossfade(true)</code>가 이미 하고 있어서, 로드 순서대로 자연스럽게 차례가 생깁니다.</p>
+  <div class="pair">
+    <div class="side"><span class="lbl now">지금</span><div class="phone sk now"><div class="ph-bar">9:41</div><div class="ph-title">사진</div><div class="layers"><div class="grid skel"></div><div class="grid real"></div></div></div><span class="spec">즉시 교체 → 빈 칸 → 사진</span></div>
+    <div class="side"><span class="lbl new">제안</span><div class="phone sk new"><div class="ph-bar">9:41</div><div class="ph-title">사진</div><div class="layers"><div class="grid skel"></div><div class="grid real"></div></div></div><span class="spec">300ms 겹침 · 칸은 로드 순서대로</span></div>
+  </div>
+  <button class="play" type="button" id="play-sk">재생</button>
+  <details><summary>Compose 코드</summary>
+<pre><span class="c">// GalleryScreen.kt: when 분기 중 로딩/본문 두 갈래만 Crossfade로 감쌈</span>
+val showSkeleton = isLoading && visibleItems.isEmpty() && albums.isEmpty()
+Crossfade(
+    targetState = showSkeleton,
+    animationSpec = tween(if (reducedMotion) 0 else 300),
+    label = "skeletonToGrid"
+) { loading ->
+    if (loading) SkeletonGrid(columns = columns)
+    else FolderTransitionContent(...)   <span class="c">// 지금의 AnimatedContent 그대로</span>
+}
+<span class="c">// SkeletonGrid의 열 수·간격이 실제 그리드와 같아야 제자리에서 바뀜</span></pre>
+  </details>
+</section>
+
+<!-- 7 -->
+<section class="card" data-demo="op">
+  <div class="card-head">
+    <div class="row"><h2>7. 작업 진행과 결과를 한 카드로</h2><span class="pri low">검토</span><span class="src">dynamic-island</span></div>
+    <span class="where">OperationFeedbackHost.kt:125 · 진행 카드 + SnackbarHost</span>
+  </div>
+  <p class="why">Stageshow dynamic-island 예제는 검은 도형 하나가 커지고 줄어들 뿐이고, 안의 내용은 따로 빠졌다 들어옵니다(나갈 때 120ms, 들어올 때 160ms 쉬었다가 240ms). 지금 앱은 이동·복사 진행 카드가 사라진 뒤 결과 스낵바가 따로 올라와서, 같은 일인데 두 물건처럼 보입니다. 카드 하나가 크기만 바꾸고 내용만 갈아 끼우면 ‘진행하던 그 일이 끝났다’로 읽힙니다.</p>
+  <div class="pair">
+    <div class="side"><span class="lbl now">지금</span><div class="phone op now"><div class="ph-bar">9:41</div><div class="ph-title">사진</div><div class="grid"></div><div class="host"><div class="opcard prog"><div class="oc-in"><div class="oc-row"><b>이동 중</b><small class="cnt">2/3</small></div><div class="oc-bar"><span></span></div></div></div><div class="opcard snack"><div class="oc-in oc-row"><span>3개를 옮겼어요</span><b class="undo">되돌리기</b></div></div></div></div><span class="spec">카드 사라짐 → 스낵바 따로 등장</span></div>
+    <div class="side"><span class="lbl new">제안</span><div class="phone op new"><div class="ph-bar">9:41</div><div class="ph-title">사진</div><div class="grid"></div><div class="host"><div class="opcard one"><div class="oc-in p"><div class="oc-row"><b>이동 중</b><small class="cnt">2/3</small></div><div class="oc-bar"><span></span></div></div><div class="oc-in r oc-row"><span>✓ 3개를 옮겼어요</span><b class="undo">되돌리기</b></div></div></div></div><span class="spec">카드 하나 크기 변화 · 내용만 교체</span></div>
+  </div>
+  <button class="play" type="button" id="play-op">재생</button>
+  <details><summary>Compose 코드</summary>
+<pre><span class="c">// 진행(progress)과 결과(snackbar)를 하나의 phase로 묶어 같은 Surface 안에서 바꿈</span>
+Surface(
+    shape = RoundedCornerShape(20.dp),
+    modifier = Modifier.animateContentSize(tween(300, easing = EaseOutQuint))
+) {
+    AnimatedContent(
+        targetState = phase,   <span class="c">// Progress(p) | Result(op)</span>
+        transitionSpec = {
+            (fadeIn(tween(240, delayMillis = 160)) +
+             scaleIn(tween(400, delayMillis = 160, easing = EaseOutQuint), initialScale = 0.88f))
+                .togetherWith(fadeOut(tween(120, easing = EaseIn)) + scaleOut(tween(140, easing = EaseIn), targetScale = 0.88f))
+        },
+        label = "opPhase"
+    ) { ... }
+}
+<span class="c">// 주의: SnackbarHost가 해주던 자동 닫힘 시간·TalkBack 안내(liveRegion)·포커스 중 유지를 직접 맞춰야 함</span></pre>
+  </details>
+</section>
+
+<!-- 8 -->
+<section class="card" data-demo="fe">
+  <div class="card-head">
+    <div class="row"><h2>8. 다이얼로그 이름 오류</h2><span class="pri">우선</span><span class="src">form-error</span></div>
+    <span class="where">CreateFolderDialog.kt:115 · RenameFolderDialog.kt:134 · supportingText</span>
+  </div>
+  <p class="why">Stageshow form-error 예제는 안내 문구 자리에 오류 문구가 겹쳐 바뀌어서 아래 버튼이 움직이지 않습니다. 지금 앱은 오류가 나야 <code>supportingText</code> 줄이 생겨서 다이얼로그가 한 줄만큼 늘어나며 버튼이 밀려 내려갑니다. 그 줄을 짧은 안내 문구로 미리 채워 두고 오류 때 글자만 바꾸며, 원칙 5대로 입력 칸을 한 번만 흔듭니다.</p>
+  <div class="pair">
+    <div class="side"><span class="lbl now">지금</span><div class="phone fe now"><div class="dlg"><b>새 폴더</b><div class="fld"><span class="val">여행</span></div><div class="lane"><span class="msg err">같은 이름의 폴더가 있어요</span></div><div class="btns"><span>취소</span><span class="ok">만들기</span></div></div></div><span class="spec">줄이 새로 생기며 버튼이 밀림</span></div>
+    <div class="side"><span class="lbl new">제안</span><div class="phone fe new"><div class="dlg"><b>새 폴더</b><div class="fld"><span class="val">여행</span></div><div class="lane"><span class="msg hint">이 위치에 만들어요</span><span class="msg err">같은 이름의 폴더가 있어요</span></div><div class="btns"><span>취소</span><span class="ok">만들기</span></div></div></div><span class="spec">줄 고정 · 250ms 교체 · 흔들기 1회</span></div>
+  </div>
+  <button class="play" type="button" id="play-fe">재생</button>
+  <details><summary>Compose 코드</summary>
+<pre>val shake = remember { Animatable(0f) }
+LaunchedEffect(errorMessage) {
+    if (errorMessage != null && !reducedMotion) {
+        shake.animateTo(0f, keyframes {
+            durationMillis = 280
+            -8f at 40; 8f at 100; -5f at 160; 3f at 220
+        })
+    }
+}
+OutlinedTextField(
+    modifier = Modifier.graphicsLayer { translationX = shake.value.dp.toPx() },
+    isError = errorMessage != null,
+    supportingText = {
+        AnimatedContent(
+            targetState = errorMessage,
+            transitionSpec = { fadeIn(tween(250, delayMillis = 80)) togetherWith fadeOut(tween(250)) },
+            label = "nameError"
+        ) { msg ->
+            Text(msg ?: hint, color = if (msg != null) MaterialTheme.colorScheme.error
+                                       else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    },
+    ...
+)
+<span class="c">// hint: 짧은 안내 문구 (예: "이 위치에 만들어요"). 문구는 strings.xml에 새로 추가</span></pre>
+  </details>
+</section>
+
+<section class="card minor">
+  <h2>같이 넣을 공용 곡선</h2>
+  <p class="why"><code>EaseOutQuint</code>와 <code>EaseIn</code>(.42,0,1,1)은 <code>androidx.compose.animation.core</code>에 이미 있어서 그대로 씁니다. 새로 만들 건 두 줄뿐입니다.</p>
+<pre><span class="c">// ui/theme/Motion.kt</span>
+val EaseOutSettle   = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+val EmphasizedDecel = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)</pre>
+  <h2 style="font-size:16px;margin-top:6px">작은 것 (한 줄씩)</h2>
+  <ul>
+    <li><b>검색창 펼침</b> GalleryTopBar.kt:532 — <code>expandVertically()</code>만 있어 글자가 잘린 채 자랍니다. <code>+ fadeIn()</code>, 닫을 때 <code>+ fadeOut()</code>.</li>
+    <li><b>화면 맞춤 HUD</b> ViewerScreen.kt:867 — 기본 스프링 그대로. 나타남 <code>tween(180, EaseOutQuint)</code>, 사라짐 <code>tween(120, EaseIn)</code>.</li>
+    <li><b>빠른 스크롤 날짜 말풍선</b> FastScroller.kt:118 — Stageshow chart-scrub처럼 값이 바뀔 때 굴러가게. <code>AnimatedContent(label) { slideInVertically(tween(120)) { it / 2 } + fadeIn() togetherWith slideOutVertically { -it / 2 } + fadeOut() }</code>. 날짜가 바뀔 때만 움직여서 빨리 끌어도 시끄럽지 않습니다.</li>
+    <li><b>재생 버튼 오버레이</b> VideoPlayer.kt:448, 489, 524 — <code>scaleIn()</code> 기본값은 0에서 커져 튑니다. <code>initialScale = 0.85f</code>로.</li>
+  </ul>
+  <p class="keep"><b>그대로 둘 것</b> · 누름 피드백(BounceClickable, 0.98배 + 햅틱) · 선택 체크 배지 스프링 · 폴더 진입 220/160ms 줌-페이드 · 스켈레톤 700ms 맥박 · 감소된 모션 설정 분기. 모두 Design Library 원칙 1·4와 맞습니다.</p>
+</section>
+</div>
+
+<script>
+(() => {
+  const hues = [12, 40, 95, 140, 190, 220, 260, 300, 330, 70, 160, 240];
+  document.querySelectorAll('.pg .grid, .vo .grid, .op .grid, .sk .real').forEach(g => {
+    const n = g.closest('.pg') ? 12 : 9;
+    for (let i = 0; i < n; i++) { const t = document.createElement('i'); t.className = 'tile'; t.style.setProperty('--h', hues[i % hues.length]); t.style.setProperty('--d', (Math.floor(i / 3) * 70 + (i % 3) * 25) + 'ms'); g.append(t); }
+  });
+  document.querySelectorAll('.sk .skel').forEach(g => { for (let i = 0; i < 9; i++) g.append(document.createElement('i')); });
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+
+  // 1. double tap: toggle zoom on both phones
+  document.getElementById('play-dt').onclick = () => {
+    document.querySelectorAll('.dt').forEach(p => {
+      const tap = p.querySelector('.tap');
+      tap.classList.remove('on'); void tap.offsetWidth; tap.classList.add('on');
+      p.querySelector('.photo').classList.toggle('z');
+    });
+  };
+
+  // 2. pinch grid: FLIP on the "new" phone, instant on "now"
+  document.getElementById('play-pg').onclick = () => {
+    document.querySelectorAll('.pg').forEach(p => {
+      const g = p.querySelector('.grid'), tiles = [...g.children];
+      const first = tiles.map(t => t.getBoundingClientRect());
+      g.classList.toggle('c3');
+      p.querySelector('.hint').textContent = g.classList.contains('c3') ? '3열' : '4열';
+      if (!p.classList.contains('new') || reduced) return;
+      tiles.forEach((t, i) => {
+        const last = t.getBoundingClientRect(), f = first[i];
+        t.animate([
+          { transform: `translate(${f.left - last.left}px, ${f.top - last.top}px)` },
+          { transform: 'none' }
+        ], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' });
+      });
+    });
+  };
+
+  // 3. viewer open then close
+  document.getElementById('play-vo').onclick = async () => {
+    const vs = [...document.querySelectorAll('.vo .viewer')];
+    vs.forEach(v => { v.classList.remove('on'); v.classList.add('from'); });
+    void document.body.offsetWidth;
+    vs.forEach(v => { v.classList.remove('from'); v.classList.add('on'); });
+    await wait(1100);
+    vs.forEach(v => v.classList.remove('on'));
+  };
+
+  // 4. rotate +90 each press
+  let deg = 0;
+  document.getElementById('play-rt').onclick = () => {
+    deg += 90;
+    document.querySelectorAll('.rt .pic').forEach(p => p.style.transform = `rotate(${deg}deg)`);
+  };
+
+  // 6. skeleton -> grid (reset, then load)
+  document.getElementById('play-sk').onclick = async () => {
+    const ps = [...document.querySelectorAll('.sk')];
+    ps.forEach(p => p.classList.remove('on'));
+    await wait(700);
+    ps.forEach(p => p.classList.add('on'));
+  };
+
+  // 7. progress -> result
+  document.getElementById('play-op').onclick = async () => {
+    const ps = [...document.querySelectorAll('.op')];
+    ps.forEach(p => { p.classList.remove('done'); p.querySelectorAll('.cnt').forEach(c => c.textContent = '2/3'); p.querySelectorAll('.oc-bar span').forEach(s => s.style.width = '66%'); });
+    await wait(500);
+    ps.forEach(p => { p.querySelectorAll('.cnt').forEach(c => c.textContent = '3/3'); p.querySelectorAll('.oc-bar span').forEach(s => s.style.width = '100%'); });
+    await wait(350);
+    ps.forEach(p => p.classList.add('done'));
+  };
+
+  // 8. dialog error
+  document.getElementById('play-fe').onclick = async () => {
+    const ps = [...document.querySelectorAll('.fe')];
+    ps.forEach(p => p.classList.remove('err-on'));
+    await wait(450);
+    ps.forEach(p => {
+      p.classList.add('err-on');
+      const f = p.querySelector('.fld');
+      if (p.classList.contains('new')) { f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); }
+    });
+  };
+
+  // 5. bars hide then show
+  document.getElementById('play-vb').onclick = async () => {
+    const ss = [...document.querySelectorAll('.vb .stage')];
+    ss.forEach(s => s.classList.add('off'));
+    await wait(700);
+    ss.forEach(s => s.classList.remove('off'));
+  };
+})();
+</script>
