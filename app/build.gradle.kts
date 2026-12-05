@@ -39,8 +39,8 @@ android {
         kotlinCompilerExtensionVersion = "1.5.14"
     }
 
-    // 릴리스 서명 키: 프로젝트 루트의 signing.properties + np-gallery-release.jks (git 제외,
-    // 암호화 백업은 tools\backup-signing-key.ps1). 없으면 debug 키로 서명한다.
+    // 릴리스 서명 키: 프로젝트 루트의 signing.properties (git 제외). CI는 GitHub Secrets에서 만든다.
+    // 없으면 debug 키로 서명한다.
     val signingProps = rootProject.file("signing.properties").takeIf { it.exists() }?.let { f ->
         Properties().apply { f.inputStream().use { load(it) } }
     }
