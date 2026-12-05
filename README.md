@@ -12,7 +12,9 @@ An Android gallery app with a built-in folder explorer. You can browse photos an
 
 ### Inspiration
 
-NP Gallery is a hobby project inspired by a now-discontinued gallery app. It is an independent app and is not affiliated with, endorsed by, or connected to that original app or its publisher.
+NP Gallery is a hobby project inspired by QuickPic Gallery, an Android gallery app that Cheetah Mobile acquired in 2015 and later stopped maintaining. The original app later left Google Play.
+
+It is an independent app and is not affiliated with, endorsed by, or connected to QuickPic or its owners.
 
 ### Features
 
@@ -130,7 +132,9 @@ Remaining work is listed in [TODO_LIST.md](TODO_LIST.md).
 
 ### 오마주
 
-NP Gallery는 지금은 서비스가 종료된 갤러리 앱을 오마주한 취미 프로젝트입니다. 원작 앱이나 그 제작사와는 제휴·후원·협력 관계가 없습니다.
+NP Gallery는 QuickPic Gallery를 오마주한 취미 프로젝트입니다. QuickPic은 2015년 Cheetah Mobile에 인수된 뒤 유지보수가 중단된 Android 갤러리 앱이며, 이후 Google Play에서도 내려갔습니다.
+
+QuickPic이나 그 권리자와는 제휴·후원·협력 관계가 없습니다.
 
 ### 주요 기능
 
