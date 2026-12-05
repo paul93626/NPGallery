@@ -45,7 +45,7 @@ internal fun GalleryDialogs(
 ) {
     val context = LocalContext.current
 
-    // QP 스타일 정렬 다이얼로그 (폴더 View vs 사진 View 분리)
+    // 정렬 다이얼로그 (폴더 View vs 사진 View 분리)
     if (state.showSortDialog) {
         val isFolderView = albumFilter == null &&
             (viewMode == ViewMode.ALBUMS_GRID ||
@@ -190,7 +190,7 @@ internal fun GalleryDialogs(
     }
 }
 
-// QP 스타일 정렬 다이얼로그 (정렬 기준 값은 여기서만 구독)
+// 정렬 다이얼로그 (정렬 기준 값은 여기서만 구독)
 @Composable
 private fun GallerySortDialog(vm: GalleryViewModel, state: GalleryScreenState, isFolderView: Boolean) {
     val sortOrder by vm.sortOrder.collectAsStateWithLifecycle()

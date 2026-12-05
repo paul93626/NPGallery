@@ -212,7 +212,7 @@ internal fun GeneralSection(
 
     HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
-    // QP Gallery 시그니처: 앱 내 커스텀 배경화면 설정
+    // 앱 내 커스텀 배경화면 설정
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically

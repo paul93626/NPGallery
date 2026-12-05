@@ -51,7 +51,7 @@ import com.np.gallery.model.Album
 import com.np.gallery.model.AlbumViewMode
 import com.np.gallery.ui.GalleryViewModel
 
-// 앨범 목록 화면 (QuickPic 스타일: 그리드/리스트 뷰 전환 지원)
+// 앨범 목록 화면 (그리드/리스트 뷰 전환 지원)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlbumsScreen(

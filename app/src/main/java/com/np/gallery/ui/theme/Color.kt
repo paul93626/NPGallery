@@ -68,7 +68,7 @@ val DarkColorScheme = darkColorScheme(
     onError = Color(0xFF690005)
 )
 
-// 3. AMOLED 퓨어 블랙 테마 (QuickPic 감성의 완벽한 #000000 블랙 & 전력 절감 극대화)
+// 3. AMOLED 퓨어 블랙 테마 (완벽한 #000000 블랙 & 전력 절감 극대화)
 val AmoledColorScheme = darkColorScheme(
     primary = Color(0xFFADCE60),
     onPrimary = Color(0xFF182800),

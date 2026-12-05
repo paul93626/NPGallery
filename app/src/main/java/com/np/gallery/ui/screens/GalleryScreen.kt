@@ -123,7 +123,7 @@ fun GalleryScreen(
     )
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // QP Gallery 시그니처: 앱 내 커스텀 배경화면 및 투명도 오버레이 (GIF 애니메이션 루프 및 줌/팬 적용)
+        // 앱 내 커스텀 배경화면 및 투명도 오버레이 (GIF 애니메이션 루프 및 줌/팬 적용)
         if (appBackgroundUri != null) {
             GalleryAppBackground(vm = vm, appBackgroundUri = appBackgroundUri)
         }

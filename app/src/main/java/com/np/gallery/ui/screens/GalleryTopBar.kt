@@ -411,7 +411,7 @@ private fun GalleryDefaultTopBar(
                 }
             }
 
-            // QP 정렬 다이얼로그 버튼
+            // 정렬 다이얼로그 버튼
             IconButton(onClick = { state.showSortDialog = true }) {
                 Icon(Icons.Filled.Sort, contentDescription = stringResource(R.string.sort))
             }

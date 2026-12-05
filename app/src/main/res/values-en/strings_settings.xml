@@ -33,7 +33,7 @@
     <string name="settings_general_cd_add_diy_palette">Add DIY palette</string>
     <string name="settings_general_diy_palette_subtitle">DIY custom palette • Long-press to delete</string>
     <string name="settings_general_app_background_title">In-app gallery background</string>
-    <string name="settings_general_app_background_desc">A popular QuickPic feature: set a custom photo to show behind the gallery main screen.</string>
+    <string name="settings_general_app_background_desc">Set a custom photo to show behind the gallery main screen.</string>
     <string name="settings_general_cd_background_preview">Background preview</string>
     <string name="settings_general_overlay_alpha">Overlay transparency: %1$d%%</string>
     <string name="settings_general_background_reset_toast">Background reset to default.</string>
@@ -162,7 +162,7 @@
     <string name="settings_cache_clear">Clear cache</string>
 
     <!-- 7. About -->
-    <string name="settings_about_tagline">An ultra-light offline gallery in the spirit of QuickPic</string>
+    <string name="settings_about_tagline">An ultra-light offline gallery</string>
     <string name="settings_about_body" formatted="false">• 100% privacy: a fully offline app with no internet (INTERNET) permission at all. Your photos and metadata are never sent to any external server.\n\n• Ultra-light &amp; fast: 64-bit native rendering (arm64-v8a) and memory caching let you browse thousands of large photos smoothly, without lag.\n\n• Powerful folder tree: full support for browsing the real file-system directory hierarchy (File Manager+ style).</string>
 
     <!-- Password / biometrics -->

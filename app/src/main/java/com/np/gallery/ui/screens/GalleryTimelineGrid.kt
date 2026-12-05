@@ -73,7 +73,7 @@ internal fun GalleryMediaGrid(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            // 핀치 줌으로 열 수 동적 조절 (QuickPic 스타일)
+            // 핀치 줌으로 열 수 동적 조절
             .pointerInput(columns) {
                 detectTransformGestures { _, _, zoom, _ ->
                     accumulatedZoom *= zoom

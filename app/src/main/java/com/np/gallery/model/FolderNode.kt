@@ -2,7 +2,7 @@ package com.np.gallery.model
 
 import android.net.Uri
 
-// QuickPic 및 파일관리자+ 스타일의 디렉토리 계층 트리 모델
+// 파일 관리자 스타일의 디렉토리 계층 트리 모델
 data class FolderNode(
     val path: String,                   // 전체 상대 경로 (예: "DCIM/Camera")
     val name: String,                   // 표시 폴더명 (예: "Camera")

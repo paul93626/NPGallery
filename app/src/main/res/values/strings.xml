@@ -45,7 +45,7 @@
     <string name="theme_system">시스템 기본값</string>
     <string name="theme_light">라이트</string>
     <string name="theme_dark">다크</string>
-    <string name="theme_amoled">AMOLED 블랙 (QuickPic 스타일)</string>
+    <string name="theme_amoled">AMOLED 블랙</string>
 
     <!-- 미디어 뷰어 및 Exif 메타데이터 라벨 -->
     <string name="info">정보</string>

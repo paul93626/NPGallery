@@ -9,7 +9,7 @@ import org.json.JSONObject
 
 /** 외관 설정(테마·팔레트·앱 배경·모션·투명도). 미디어와 무관하므로 GalleryViewModel에서 분리. 값은 SharedPreferences에 즉시 저장한다. */
 class AppearanceSettings(private val prefs: SharedPreferences) {
-    // QP Gallery 시그니처: 앱 내 커스텀 배경화면 및 투명도 설정
+    // 앱 내 커스텀 배경화면 및 투명도 설정
     val appBackgroundUri = MutableStateFlow(prefs.getString(KEY_APP_BACKGROUND_URI, null))
     val appBackgroundAlpha = MutableStateFlow(prefs.getFloat(KEY_APP_BACKGROUND_ALPHA, 0.25f))
     val appBackgroundScale = MutableStateFlow(prefs.getFloat(KEY_APP_BG_SCALE, 1f))

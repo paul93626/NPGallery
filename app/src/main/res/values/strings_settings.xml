@@ -33,7 +33,7 @@
     <string name="settings_general_cd_add_diy_palette">DIY 팔레트 추가</string>
     <string name="settings_general_diy_palette_subtitle">DIY 커스텀 팔레트 • 길게 눌러 삭제</string>
     <string name="settings_general_app_background_title">갤러리 앱 내 배경화면</string>
-    <string name="settings_general_app_background_desc">QuickPic의 인기 기능: 갤러리 메인 화면 뒷배경으로 표시할 커스텀 사진을 설정합니다.</string>
+    <string name="settings_general_app_background_desc">갤러리 메인 화면 뒷배경으로 표시할 커스텀 사진을 설정합니다.</string>
     <string name="settings_general_cd_background_preview">배경화면 미리보기</string>
     <string name="settings_general_overlay_alpha">투명도 오버레이: %1$d%%</string>
     <string name="settings_general_background_reset_toast">배경화면이 기본값으로 초기화되었습니다.</string>
@@ -162,7 +162,7 @@
     <string name="settings_cache_clear">캐시 비우기</string>
 
     <!-- 7. 앱 정보 -->
-    <string name="settings_about_tagline">QuickPic 철학을 계승한 초경량 오프라인 갤러리</string>
+    <string name="settings_about_tagline">초경량 오프라인 갤러리</string>
     <string name="settings_about_body" formatted="false">• 100% 프라이버시 보호: 인터넷 통신 권한(INTERNET)이 전혀 없는 완전한 오프라인 전용 앱입니다. 사진이나 메타데이터가 외부 서버로 절대 전송되지 않습니다.\n\n• 초경량 &amp; 고성능: 64비트 네이티브 렌더링(arm64-v8a)과 메모리 캐싱으로 수천 장의 고용량 사진도 딜레이 없이 쾌적하게 탐색합니다.\n\n• 강력한 폴더 트리: 실제 파일시스템 물리 디렉토리 계층 탐색(파일관리자+ 스타일)을 완벽 지원합니다.</string>
 
     <!-- 비밀번호 / 생체 인증 -->

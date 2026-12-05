@@ -45,7 +45,7 @@
     <string name="theme_system">System Default</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="theme_amoled">AMOLED Black (QuickPic style)</string>
+    <string name="theme_amoled">AMOLED Black</string>
 
     <!-- Media Viewer & Exif Labels -->
     <string name="info">Details</string>
